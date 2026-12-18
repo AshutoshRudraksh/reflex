@@ -1,0 +1,273 @@
+"""Observability + audit for the Reflex decision runtime (design doc S5, S7).
+
+Two surfaces:
+
+- ``compute_metrics`` aggregates DecisionRecords (+ Outcomes) into the
+  evaluation metrics of S7: coverage, abstention, fallback, invalid-output
+  rate, latency percentiles, cost, and selective risk against labeled
+  outcomes.
+- ``audit_records`` checks the formal audit invariants of S5 over a set of
+  records: an accepted answer always traces to a valid attempt, totals cover
+  all attempts, spec hashes pin the spec that ran, and no trace is empty.
+- ``AuditLog`` is an append-only JSON-lines writer for categorical decision
+  metadata only. It never writes raw state or answers: the telemetry
+  boundary of S5 keeps payloads out of the audit stream.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from reflex.core.records import DecisionRecord, Outcome, TierAttempt
+from reflex.core.spec import Action, DecisionSpec
+from reflex.core.validation import InvalidAnswer, validate_answer
+
+_EPS = 1e-9
+
+
+def _answer_attempt(record: DecisionRecord) -> TierAttempt | None:
+    """The attempt that produced the record's answer, if any.
+
+    An attempt produced the answer when it did not abstain, was not invalid,
+    and its answer equals the record's answer.
+    """
+    for attempt in record.attempts:
+        if attempt.abstained or attempt.invalid:
+            continue
+        if attempt.answer is not None and attempt.answer == record.answer:
+            return attempt
+    return None
+
+
+def _has_valid_answer(record: DecisionRecord) -> bool:
+    return any(
+        not a.abstained and not a.invalid and a.answer is not None
+        for a in record.attempts
+    )
+
+
+def _percentile(sorted_values: list[float], pct: float) -> float:
+    """Nearest-rank percentile of an already-sorted list."""
+    if not sorted_values:
+        return 0.0
+    rank = math.ceil(pct / 100.0 * len(sorted_values))
+    return sorted_values[max(rank, 1) - 1]
+
+
+class MetricsReport(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    spec_id: str
+    decisions: int
+    accepted: int
+    coverage: float  # accepted / decisions
+    abstention_rate: float  # records with no valid answer / decisions
+    # Records whose action came from fallback. Records do not carry an
+    # explicit "came from fallback" flag, so this approximates it as
+    # records with answer None and accepted False / decisions.
+    fallback_rate: float
+    invalid_output_rate: float  # invalid attempts / attempts
+    latency_p50_ms: float
+    latency_p95_ms: float
+    total_cost: float
+    cost_per_accepted: float | None  # None when accepted == 0
+    per_tier_attempts: dict[str, int]
+    per_tier_accepts: dict[str, int]  # tier whose attempt produced the accepted answer
+    # Among accepted records that have an outcome, the share whose outcome
+    # label differs from the record answer. None when there are no labeled
+    # accepted records.
+    selective_risk: float | None
+    labeled: int  # records with at least one outcome
+    unlabeled: int
+
+
+def compute_metrics(
+    spec_id: str,
+    records: list[DecisionRecord],
+    outcomes: list[Outcome],
+) -> MetricsReport:
+    decisions = len(records)
+    accepted_records = [r for r in records if r.accepted]
+    accepted = len(accepted_records)
+
+    attempts = [a for r in records for a in r.attempts]
+    invalid_attempts = sum(1 for a in attempts if a.invalid)
+
+    per_tier_attempts: dict[str, int] = {}
+    for a in attempts:
+        per_tier_attempts[a.tier] = per_tier_attempts.get(a.tier, 0) + 1
+
+    per_tier_accepts: dict[str, int] = {}
+    for r in accepted_records:
+        attempt = _answer_attempt(r)
+        if attempt is not None:
+            per_tier_accepts[attempt.tier] = per_tier_accepts.get(attempt.tier, 0) + 1
+
+    latencies = sorted(r.total_latency_ms for r in records)
+    total_cost = sum(r.total_cost for r in records)
+
+    # First outcome per decision wins; a record is labeled if it has any.
+    outcome_by_decision: dict[str, Outcome] = {}
+    for outcome in outcomes:
+        outcome_by_decision.setdefault(outcome.decision_id, outcome)
+    labeled_records = [r for r in records if r.decision_id in outcome_by_decision]
+    labeled_accepted = [r for r in labeled_records if r.accepted]
+    if labeled_accepted:
+        wrong = sum(
+            1
+            for r in labeled_accepted
+            if outcome_by_decision[r.decision_id].label != r.answer
+        )
+        selective_risk: float | None = wrong / len(labeled_accepted)
+    else:
+        selective_risk = None
+
+    def rate(numerator: int) -> float:
+        return numerator / decisions if decisions else 0.0
+
+    return MetricsReport(
+        spec_id=spec_id,
+        decisions=decisions,
+        accepted=accepted,
+        coverage=rate(accepted),
+        abstention_rate=rate(sum(1 for r in records if not _has_valid_answer(r))),
+        fallback_rate=rate(
+            sum(1 for r in records if r.answer is None and not r.accepted)
+        ),
+        invalid_output_rate=(
+            invalid_attempts / len(attempts) if attempts else 0.0
+        ),
+        latency_p50_ms=_percentile(latencies, 50),
+        latency_p95_ms=_percentile(latencies, 95),
+        total_cost=total_cost,
+        cost_per_accepted=(total_cost / accepted if accepted else None),
+        per_tier_attempts=per_tier_attempts,
+        per_tier_accepts=per_tier_accepts,
+        selective_risk=selective_risk,
+        labeled=len(labeled_records),
+        unlabeled=decisions - len(labeled_records),
+    )
+
+
+def audit_records(
+    records: list[DecisionRecord],
+    specs: dict[str, DecisionSpec],
+) -> list[str]:
+    """Check the formal audit invariants; return violation strings ([] = clean).
+
+    Invariants:
+    (a) every record's spec_hash equals its spec's content_hash (spec known);
+    (b) every accepted record has a non-abstained, non-invalid attempt whose
+        answer equals the record answer;
+    (c) every record with action "allow" is accepted and its answer passes
+        validate_answer against its spec;
+    (d) record totals are complete: total_latency_ms >= max attempt latency
+        and total_cost >= sum of attempt costs (within epsilon);
+    (e) decision_ids are unique;
+    (f) every record has at least one attempt or an explicit abstain_reason.
+    """
+    violations: list[str] = []
+
+    seen: dict[str, int] = {}
+    for r in records:
+        seen[r.decision_id] = seen.get(r.decision_id, 0) + 1
+    for decision_id, count in seen.items():
+        if count > 1:
+            violations.append(
+                f"duplicate decision_id {decision_id!r}: appears {count} times"
+            )
+
+    for r in records:
+        spec = specs.get(r.spec_id)
+
+        if spec is not None and r.spec_hash != spec.content_hash():
+            violations.append(
+                f"record {r.decision_id}: spec_hash {r.spec_hash!r} does not "
+                f"match content_hash of spec {r.spec_id!r}"
+            )
+
+        if r.accepted and _answer_attempt(r) is None:
+            violations.append(
+                f"record {r.decision_id}: accepted but no non-abstained, "
+                f"non-invalid attempt produced answer {r.answer!r}"
+            )
+
+        if r.action == Action.ALLOW:
+            if not r.accepted:
+                violations.append(
+                    f"record {r.decision_id}: action is 'allow' but the "
+                    f"record is not accepted"
+                )
+            elif spec is not None:
+                try:
+                    validate_answer(spec, r.answer)
+                except InvalidAnswer as exc:
+                    violations.append(
+                        f"record {r.decision_id}: action is 'allow' but "
+                        f"answer fails validation: {exc}"
+                    )
+
+        if r.attempts:
+            max_latency = max(a.latency_ms for a in r.attempts)
+            if r.total_latency_ms < max_latency - _EPS:
+                violations.append(
+                    f"record {r.decision_id}: total_latency_ms "
+                    f"{r.total_latency_ms} is less than max attempt latency "
+                    f"{max_latency}"
+                )
+            attempt_cost = sum(a.cost_estimate for a in r.attempts)
+            if r.total_cost < attempt_cost - _EPS:
+                violations.append(
+                    f"record {r.decision_id}: total_cost {r.total_cost} is "
+                    f"less than sum of attempt costs {attempt_cost}"
+                )
+
+        if not r.attempts and not r.abstain_reason:
+            violations.append(
+                f"record {r.decision_id}: no attempts and no abstain_reason "
+                f"(empty trace)"
+            )
+
+    return violations
+
+
+class AuditLog:
+    """Append-only JSON-lines writer for categorical decision metadata.
+
+    Each line carries only {decision_id, spec_id, action, accepted,
+    tier_of_answer, timestamp}. Raw state and answers are never written
+    (telemetry boundary, design doc S5).
+    """
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def emit(self, record: DecisionRecord) -> None:
+        attempt = _answer_attempt(record)
+        line = {
+            "decision_id": record.decision_id,
+            "spec_id": record.spec_id,
+            "action": record.action.value if record.action is not None else None,
+            "accepted": record.accepted,
+            "tier_of_answer": attempt.tier if attempt is not None else None,
+            "timestamp": record.timestamp,
+        }
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line, sort_keys=True) + "\n")
+
+    @classmethod
+    def read(cls, path: str | Path) -> list[dict[str, Any]]:
+        p = Path(path)
+        if not p.exists():
+            return []
+        return [
+            json.loads(line)
+            for line in p.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
