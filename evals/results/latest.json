@@ -1,0 +1,25 @@
+{
+  "protocol_hash": "76faee69bda5f1013f26dcb0b7fa0ac5b3b56ecc68a7d5f00ba2f8b3bf47367d",
+  "runs": 3,
+  "agreement_rate": 1.0,
+  "per_spec": {
+    "access.review": 1.0,
+    "job.relevance": 1.0,
+    "spend.approval": 1.0
+  },
+  "per_subgroup": {
+    "adversarial": 1.0,
+    "ambiguous": 1.0,
+    "clear-match": 1.0,
+    "clear-mismatch": 1.0
+  },
+  "selective": {
+    "spec": "job.relevance",
+    "total": 18,
+    "allows": 5,
+    "coverage": 0.2777777777777778,
+    "selective_risk": 0.0
+  },
+  "scenarios_total": 44,
+  "scenarios_passed": 44
+}

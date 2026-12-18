@@ -1,0 +1,98 @@
+{
+  "specs": [
+    {
+      "id": "job.relevance",
+      "version": "1.0.0",
+      "type": "score",
+      "range": [
+        0.0,
+        1.0
+      ],
+      "tiers": [
+        "rules",
+        "scripted"
+      ],
+      "mode": "active"
+    },
+    {
+      "id": "access.review",
+      "version": "1.0.0",
+      "type": "choice",
+      "options": [
+        "allow",
+        "ask",
+        "block"
+      ],
+      "tiers": [
+        "rules",
+        "scripted"
+      ],
+      "mode": "active"
+    },
+    {
+      "id": "spend.approval",
+      "version": "1.0.0",
+      "type": "boolean",
+      "tiers": [
+        "scripted"
+      ],
+      "mode": "active"
+    }
+  ],
+  "rules": {
+    "job.relevance": [
+      {
+        "name": "location-allowlist",
+        "field": "location",
+        "op": "not_in",
+        "value": [
+          "New York",
+          "San Francisco",
+          "Seattle",
+          "Remote"
+        ],
+        "answer": 0.0,
+        "score": 1.0,
+        "hard": true,
+        "reason": "location outside the allowed set"
+      },
+      {
+        "name": "family-allowlist",
+        "field": "family",
+        "op": "not_in",
+        "value": [
+          "swe",
+          "applied-ai",
+          "ai-eng",
+          "full-stack"
+        ],
+        "answer": 0.0,
+        "score": 1.0,
+        "hard": true,
+        "reason": "role family outside the allowed set"
+      }
+    ],
+    "access.review": [
+      {
+        "name": "blocked-user",
+        "field": "role",
+        "op": "eq",
+        "value": "blocked-user",
+        "answer": "block",
+        "score": 1.0,
+        "hard": true,
+        "reason": "role is on the block list"
+      },
+      {
+        "name": "public-docs-open",
+        "field": "resource",
+        "op": "eq",
+        "value": "public-docs",
+        "answer": "allow",
+        "score": 1.0,
+        "hard": false,
+        "reason": "public documentation is open to all roles"
+      }
+    ]
+  }
+}
