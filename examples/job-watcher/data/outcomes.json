@@ -1,0 +1,86 @@
+[
+  {
+    "posting_id": "p001",
+    "outcome": "applied"
+  },
+  {
+    "posting_id": "p002",
+    "outcome": "interview"
+  },
+  {
+    "posting_id": "p003",
+    "outcome": "saved"
+  },
+  {
+    "posting_id": "p004",
+    "outcome": "applied"
+  },
+  {
+    "posting_id": "p005",
+    "outcome": "saved"
+  },
+  {
+    "posting_id": "p006",
+    "outcome": "interview"
+  },
+  {
+    "posting_id": "p007",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p008",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p009",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p010",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p011",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p012",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p013",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p014",
+    "outcome": "saved"
+  },
+  {
+    "posting_id": "p016",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p017",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p018",
+    "outcome": "saved"
+  },
+  {
+    "posting_id": "p019",
+    "outcome": "dismissed"
+  },
+  {
+    "posting_id": "p021",
+    "outcome": "applied"
+  },
+  {
+    "posting_id": "p022",
+    "outcome": "saved"
+  },
+  {
+    "posting_id": "p024",
+    "outcome": "saved"
+  }
+]
