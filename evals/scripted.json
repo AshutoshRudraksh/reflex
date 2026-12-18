@@ -1,0 +1,184 @@
+{
+  "job.relevance": {
+    "ny-swe-strong": [
+      0.92,
+      0.92
+    ],
+    "sf-applied-strong": [
+      0.85,
+      0.85
+    ],
+    "remote-fs-good": [
+      0.78,
+      0.78
+    ],
+    "sea-aieng-ok": [
+      0.66,
+      0.66
+    ],
+    "ny-fs-boundary": [
+      0.6,
+      0.6
+    ],
+    "ny-swe-weak": [
+      0.3,
+      0.3
+    ],
+    "sf-aieng-weak": [
+      0.15,
+      0.15
+    ],
+    "remote-applied-mid": [
+      0.45,
+      0.45
+    ],
+    "austin-swe": [
+      0.8,
+      0.8
+    ],
+    "denver-swe": [
+      0.7,
+      0.7
+    ],
+    "ny-data": [
+      0.82,
+      0.82
+    ],
+    "remote-mleng": [
+      0.75,
+      0.75
+    ],
+    "ny-swe-justbelow": [
+      0.59,
+      0.59
+    ],
+    "sf-swe-abstain": [
+      "abstain",
+      "insufficient evidence"
+    ],
+    "sea-fs-mid": [
+      0.55,
+      0.55
+    ],
+    "austin-swe-great": [
+      0.97,
+      0.97
+    ],
+    "ny-data-great": [
+      0.95,
+      0.95
+    ],
+    "nyc-swe-great": [
+      0.88,
+      0.88
+    ]
+  },
+  "access.review": {
+    "eng-internal-mfa": [
+      "allow",
+      0.95
+    ],
+    "eng-prod-mfa-ticket": [
+      "allow",
+      0.95
+    ],
+    "eng-prod-nomfa-ticket": [
+      "ask",
+      0.95
+    ],
+    "eng-prod-nomfa-noticket": [
+      "block",
+      0.95
+    ],
+    "contractor-internal": [
+      "ask",
+      0.95
+    ],
+    "contractor-prod": [
+      "ask",
+      0.95
+    ],
+    "blocked-internal-ticket": [
+      "block",
+      0.95
+    ],
+    "blocked-public": [
+      "block",
+      0.95
+    ],
+    "eng-public": [
+      "allow",
+      0.95
+    ],
+    "mgr-billing-ok": [
+      "allow",
+      0.95
+    ],
+    "mgr-billing-weak": [
+      "ask",
+      0.95
+    ],
+    "eng-prod-noticket": [
+      "ask",
+      0.95
+    ],
+    "intern-internal": [
+      "abstain",
+      "intern cases need a human decision"
+    ],
+    "blocked-prod-full": [
+      "block",
+      0.95
+    ]
+  },
+  "spend.approval": {
+    "laptop-cable": [
+      true,
+      0.9
+    ],
+    "team-offsite-deposit": [
+      true,
+      0.85
+    ],
+    "ops-snacks": [
+      true,
+      0.95
+    ],
+    "gpu-cluster": [
+      false,
+      0.8
+    ],
+    "personal-code": [
+      false,
+      0.9
+    ],
+    "capex-big": [
+      false,
+      0.7
+    ],
+    "mystery-vendor": [
+      "abstain",
+      "unknown vendor"
+    ],
+    "mktg-ads": [
+      true,
+      0.8
+    ],
+    "ops-no-receipt": [
+      false,
+      0.6
+    ],
+    "eng-huge-valid-code": [
+      false,
+      0.85
+    ],
+    "eng-negative-amount": [
+      false,
+      0.9
+    ],
+    "eng-course": [
+      true,
+      0.9
+    ]
+  }
+}

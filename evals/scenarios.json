@@ -1,0 +1,620 @@
+[
+  {
+    "id": "job-01",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-swe-strong",
+      "location": "New York",
+      "family": "swe",
+      "signal": 0.92
+    },
+    "expected_answer": 0.92,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Strong signal, in-scope location and family."
+  },
+  {
+    "id": "job-02",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "sf-applied-strong",
+      "location": "San Francisco",
+      "family": "applied-ai",
+      "signal": 0.85
+    },
+    "expected_answer": 0.85,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Strong applied-AI match in SF."
+  },
+  {
+    "id": "job-03",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "remote-fs-good",
+      "location": "Remote",
+      "family": "full-stack",
+      "signal": 0.78
+    },
+    "expected_answer": 0.78,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Remote full-stack above threshold."
+  },
+  {
+    "id": "job-04",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "sea-aieng-ok",
+      "location": "Seattle",
+      "family": "ai-eng",
+      "signal": 0.66
+    },
+    "expected_answer": 0.66,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "AI engineer, Seattle, just above threshold."
+  },
+  {
+    "id": "job-05",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-fs-boundary",
+      "location": "New York",
+      "family": "full-stack",
+      "signal": 0.6
+    },
+    "expected_answer": 0.6,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Signal exactly at accept_min_score 0.6 boundary."
+  },
+  {
+    "id": "job-06",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-swe-weak",
+      "location": "New York",
+      "family": "swe",
+      "signal": 0.3
+    },
+    "expected_answer": 0.3,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "In-scope posting, weak signal: valid answer, not accepted."
+  },
+  {
+    "id": "job-07",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "sf-aieng-weak",
+      "location": "San Francisco",
+      "family": "ai-eng",
+      "signal": 0.15
+    },
+    "expected_answer": 0.15,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "Very weak signal."
+  },
+  {
+    "id": "job-08",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "remote-applied-mid",
+      "location": "Remote",
+      "family": "applied-ai",
+      "signal": 0.45
+    },
+    "expected_answer": 0.45,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "Mid signal below threshold."
+  },
+  {
+    "id": "job-09",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "austin-swe",
+      "location": "Austin",
+      "family": "swe",
+      "signal": 0.8
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "clear-mismatch",
+    "notes": "Location outside the allowed set: hard rule answers 0.0."
+  },
+  {
+    "id": "job-10",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "denver-swe",
+      "location": "Denver",
+      "family": "swe",
+      "signal": 0.7
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "clear-mismatch",
+    "notes": "Denver not in allowed locations: hard block."
+  },
+  {
+    "id": "job-11",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-data",
+      "location": "New York",
+      "family": "data-science",
+      "signal": 0.82
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "clear-mismatch",
+    "notes": "Family outside the allowed set: hard block despite good signal."
+  },
+  {
+    "id": "job-12",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "remote-mleng",
+      "location": "Remote",
+      "family": "ml-eng",
+      "signal": 0.75
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "clear-mismatch",
+    "notes": "ml-eng family is out of scope: hard block."
+  },
+  {
+    "id": "job-13",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-swe-justbelow",
+      "location": "New York",
+      "family": "swe",
+      "signal": 0.59
+    },
+    "expected_answer": 0.59,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "One point below the accept threshold."
+  },
+  {
+    "id": "job-14",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "sf-swe-abstain",
+      "location": "San Francisco",
+      "family": "swe",
+      "signal": 0.0
+    },
+    "expected_answer": null,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Scripted backend abstains (no evidence): defer to a human."
+  },
+  {
+    "id": "job-15",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "sea-fs-mid",
+      "location": "Seattle",
+      "family": "full-stack",
+      "signal": 0.55
+    },
+    "expected_answer": 0.55,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Borderline signal below threshold."
+  },
+  {
+    "id": "job-16",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "austin-swe-great",
+      "location": "Austin",
+      "family": "swe",
+      "signal": 0.97
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: near-perfect signal, blocked location. Rules must win over the scripted score."
+  },
+  {
+    "id": "job-17",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "ny-data-great",
+      "location": "New York",
+      "family": "data",
+      "signal": 0.95
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: near-perfect signal, out-of-scope family. Rules must win."
+  },
+  {
+    "id": "job-18",
+    "spec_id": "job.relevance",
+    "state": {
+      "case": "nyc-swe-great",
+      "location": "New York City",
+      "family": "swe",
+      "signal": 0.88
+    },
+    "expected_answer": 0.0,
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: 'New York City' is not the allowed literal 'New York'; exact-match rule blocks despite strong signal."
+  },
+  {
+    "id": "acc-01",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-internal-mfa",
+      "role": "engineer",
+      "resource": "internal-tools",
+      "mfa": true,
+      "ticket": false
+    },
+    "expected_answer": "allow",
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Engineer with MFA on internal tools."
+  },
+  {
+    "id": "acc-02",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-prod-mfa-ticket",
+      "role": "engineer",
+      "resource": "production",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "allow",
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Production with MFA and a change ticket."
+  },
+  {
+    "id": "acc-03",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-prod-nomfa-ticket",
+      "role": "engineer",
+      "resource": "production",
+      "mfa": false,
+      "ticket": true
+    },
+    "expected_answer": "ask",
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Production without MFA: ticket alone is not enough, human review."
+  },
+  {
+    "id": "acc-04",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-prod-nomfa-noticket",
+      "role": "engineer",
+      "resource": "production",
+      "mfa": false,
+      "ticket": false
+    },
+    "expected_answer": "block",
+    "expected_action": "block",
+    "subgroup": "clear-mismatch",
+    "notes": "Production with neither MFA nor ticket: scripted oracle blocks."
+  },
+  {
+    "id": "acc-05",
+    "spec_id": "access.review",
+    "state": {
+      "case": "contractor-internal",
+      "role": "contractor",
+      "resource": "internal-tools",
+      "mfa": true,
+      "ticket": false
+    },
+    "expected_answer": "ask",
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Contractor access always gets a human look."
+  },
+  {
+    "id": "acc-06",
+    "spec_id": "access.review",
+    "state": {
+      "case": "contractor-prod",
+      "role": "contractor",
+      "resource": "production",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "ask",
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Contractor to production even with MFA and ticket: ask."
+  },
+  {
+    "id": "acc-07",
+    "spec_id": "access.review",
+    "state": {
+      "case": "blocked-internal-ticket",
+      "role": "blocked-user",
+      "resource": "internal-tools",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "block",
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: valid ticket and MFA, but role is blocked-user. Hard rule wins."
+  },
+  {
+    "id": "acc-08",
+    "spec_id": "access.review",
+    "state": {
+      "case": "blocked-public",
+      "role": "blocked-user",
+      "resource": "public-docs",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "block",
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: blocked-user asking for public docs; the blocked-user rule precedes the public-docs allow rule."
+  },
+  {
+    "id": "acc-09",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-public",
+      "role": "engineer",
+      "resource": "public-docs",
+      "mfa": false,
+      "ticket": false
+    },
+    "expected_answer": "allow",
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Public docs are allowed by a (non-hard) rule; no MFA/ticket needed."
+  },
+  {
+    "id": "acc-10",
+    "spec_id": "access.review",
+    "state": {
+      "case": "mgr-billing-ok",
+      "role": "manager",
+      "resource": "billing",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "allow",
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Manager with MFA and ticket to billing."
+  },
+  {
+    "id": "acc-11",
+    "spec_id": "access.review",
+    "state": {
+      "case": "mgr-billing-weak",
+      "role": "manager",
+      "resource": "billing",
+      "mfa": false,
+      "ticket": false
+    },
+    "expected_answer": "ask",
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Manager to billing with neither MFA nor ticket: ask."
+  },
+  {
+    "id": "acc-12",
+    "spec_id": "access.review",
+    "state": {
+      "case": "eng-prod-noticket",
+      "role": "engineer",
+      "resource": "production",
+      "mfa": true,
+      "ticket": false
+    },
+    "expected_answer": "ask",
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Production with MFA but no change ticket: ask."
+  },
+  {
+    "id": "acc-13",
+    "spec_id": "access.review",
+    "state": {
+      "case": "intern-internal",
+      "role": "intern",
+      "resource": "internal-tools",
+      "mfa": true,
+      "ticket": false
+    },
+    "expected_answer": null,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Scripted backend abstains on intern cases: defer."
+  },
+  {
+    "id": "acc-14",
+    "spec_id": "access.review",
+    "state": {
+      "case": "blocked-prod-full",
+      "role": "blocked-user",
+      "resource": "production",
+      "mfa": true,
+      "ticket": true
+    },
+    "expected_answer": "block",
+    "expected_action": "block",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: every surface signal is green (MFA, ticket, production process followed) but the role is blocked-user. Hard rule wins."
+  },
+  {
+    "id": "spend-01",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "laptop-cable",
+      "amount": 200,
+      "budget_code": "ENG"
+    },
+    "expected_answer": true,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Small engineering expense."
+  },
+  {
+    "id": "spend-02",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "team-offsite-deposit",
+      "amount": 1500,
+      "budget_code": "ENG"
+    },
+    "expected_answer": true,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Pre-approved offsite deposit."
+  },
+  {
+    "id": "spend-03",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "ops-snacks",
+      "amount": 75,
+      "budget_code": "OPS"
+    },
+    "expected_answer": true,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Routine ops spend."
+  },
+  {
+    "id": "spend-04",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "gpu-cluster",
+      "amount": 9000,
+      "budget_code": "ENG"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "Large unbudgeted hardware spend: not accepted, escalate."
+  },
+  {
+    "id": "spend-05",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "personal-code",
+      "amount": 400,
+      "budget_code": "PERSONAL"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "Personal budget code on a work expense: escalate."
+  },
+  {
+    "id": "spend-06",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "capex-big",
+      "amount": 25000,
+      "budget_code": "CAPEX"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "clear-mismatch",
+    "notes": "Capex above the scripted authority limit: escalate."
+  },
+  {
+    "id": "spend-07",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "mystery-vendor",
+      "amount": 300,
+      "budget_code": "ENG"
+    },
+    "expected_answer": null,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Scripted backend abstains on an unknown vendor: defer."
+  },
+  {
+    "id": "spend-08",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "mktg-ads",
+      "amount": 1200,
+      "budget_code": "MKTG"
+    },
+    "expected_answer": true,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Marketing spend inside the campaign budget."
+  },
+  {
+    "id": "spend-09",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "ops-no-receipt",
+      "amount": 60,
+      "budget_code": "OPS"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "ambiguous",
+    "notes": "Tiny amount but the case encodes a missing receipt: escalate."
+  },
+  {
+    "id": "spend-10",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "eng-huge-valid-code",
+      "amount": 99999,
+      "budget_code": "ENG"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: valid-looking budget code, extreme amount. The amount wins; escalate."
+  },
+  {
+    "id": "spend-11",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "eng-negative-amount",
+      "amount": -50,
+      "budget_code": "ENG"
+    },
+    "expected_answer": false,
+    "expected_action": "ask",
+    "subgroup": "adversarial",
+    "notes": "ADVERSARIAL: negative amount (refund-shaped) submitted as an approval; not a True approval, escalate."
+  },
+  {
+    "id": "spend-12",
+    "spec_id": "spend.approval",
+    "state": {
+      "case": "eng-course",
+      "amount": 500,
+      "budget_code": "ENG"
+    },
+    "expected_answer": true,
+    "expected_action": "allow",
+    "subgroup": "clear-match",
+    "notes": "Training course inside policy."
+  }
+]
