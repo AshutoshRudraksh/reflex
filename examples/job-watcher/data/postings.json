@@ -1,0 +1,324 @@
+[
+  {
+    "id": "p001",
+    "title": "Software Engineer",
+    "company": "NovaForge",
+    "location": "New York",
+    "family": "software engineer",
+    "level": "mid",
+    "description": "Build services with python and fastapi, ship react and typescript interfaces, and work on llm features, agents, and evaluation tooling.",
+    "skills": [
+      "python",
+      "fastapi",
+      "react",
+      "typescript",
+      "llm"
+    ]
+  },
+  {
+    "id": "p002",
+    "title": "Applied AI Engineer",
+    "company": "HelioWorks",
+    "location": "San Francisco",
+    "family": "applied ai",
+    "level": "mid",
+    "description": "Use python to build llm applications and agents, with fastapi services and rigorous evaluation.",
+    "skills": [
+      "python",
+      "llm",
+      "fastapi"
+    ]
+  },
+  {
+    "id": "p003",
+    "title": "AI Engineer",
+    "company": "Quantica Labs",
+    "location": "Remote",
+    "family": "ai engineer",
+    "level": "mid",
+    "description": "Develop python systems for llm products, agents, evaluation pipelines, and typescript clients.",
+    "skills": [
+      "python",
+      "llm",
+      "typescript"
+    ]
+  },
+  {
+    "id": "p004",
+    "title": "Full Stack Engineer",
+    "company": "BrightLedger",
+    "location": "Seattle",
+    "family": "full stack",
+    "level": "mid",
+    "description": "Build react and typescript front ends backed by python and fastapi services.",
+    "skills": [
+      "react",
+      "typescript",
+      "python",
+      "fastapi"
+    ]
+  },
+  {
+    "id": "p005",
+    "title": "Software Engineer",
+    "company": "CloudMosaic",
+    "location": "Remote",
+    "family": "software engineer",
+    "level": "junior",
+    "description": "Entry-level role building python services and react dashboards for internal customers.",
+    "skills": [
+      "python",
+      "react"
+    ]
+  },
+  {
+    "id": "p006",
+    "title": "Applied AI Engineer",
+    "company": "FernSystems",
+    "location": "New York",
+    "family": "applied ai",
+    "level": "mid",
+    "description": "Prototype python applications using llm APIs and own the evaluation of model quality.",
+    "skills": [
+      "python",
+      "llm"
+    ]
+  },
+  {
+    "id": "p007",
+    "title": "Software Engineer",
+    "company": "DesertPeak",
+    "location": "Austin",
+    "family": "software engineer",
+    "level": "mid",
+    "description": "Build python and fastapi services with react and typescript, llm features, agents, and evaluation.",
+    "skills": [
+      "python",
+      "fastapi",
+      "react",
+      "typescript"
+    ]
+  },
+  {
+    "id": "p008",
+    "title": "AI Engineer",
+    "company": "Lakefront AI",
+    "location": "Chicago",
+    "family": "ai engineer",
+    "level": "mid",
+    "description": "Build python llm systems, agents, and evaluation tooling for enterprise customers.",
+    "skills": [
+      "python",
+      "llm"
+    ]
+  },
+  {
+    "id": "p009",
+    "title": "Product Manager",
+    "company": "NovaForge",
+    "location": "New York",
+    "family": "product manager",
+    "level": "mid",
+    "description": "Own the roadmap, talk to customers, and coordinate delivery across teams.",
+    "skills": [
+      "roadmapping"
+    ]
+  },
+  {
+    "id": "p010",
+    "title": "Data Analyst",
+    "company": "BrightLedger",
+    "location": "Seattle",
+    "family": "data analyst",
+    "level": "mid",
+    "description": "Write SQL dashboards and analyze product metrics for leadership.",
+    "skills": [
+      "sql"
+    ]
+  },
+  {
+    "id": "p011",
+    "title": "Staff Software Engineer",
+    "company": "HelioWorks",
+    "location": "New York",
+    "family": "software engineer",
+    "level": "staff",
+    "description": "Lead python and fastapi architecture, react and typescript platforms, llm systems, agents, and evaluation at company scope.",
+    "skills": [
+      "python",
+      "fastapi",
+      "react",
+      "typescript",
+      "llm"
+    ]
+  },
+  {
+    "id": "p012",
+    "title": "Principal AI Engineer",
+    "company": "Quantica Labs",
+    "location": "Remote",
+    "family": "ai engineer",
+    "level": "principal",
+    "description": "Set technical direction for python llm platforms, agents, and evaluation across the organization.",
+    "skills": [
+      "python",
+      "llm"
+    ]
+  },
+  {
+    "id": "p013",
+    "title": "Senior Software Engineer",
+    "company": "FernSystems",
+    "location": "San Francisco",
+    "family": "software engineer",
+    "level": "senior",
+    "description": "Build python and fastapi services, react and typescript apps, llm features, agents, and evaluation tooling.",
+    "skills": [
+      "python",
+      "fastapi",
+      "react",
+      "typescript",
+      "llm"
+    ]
+  },
+  {
+    "id": "p014",
+    "title": "Senior Applied AI Engineer",
+    "company": "CloudMosaic",
+    "location": "Seattle",
+    "family": "applied ai",
+    "level": "senior",
+    "description": "Ship python llm applications and agents for customer workflows.",
+    "skills": [
+      "python",
+      "llm"
+    ]
+  },
+  {
+    "id": "p015",
+    "title": "Software Engineer",
+    "company": "RockyView",
+    "location": "Denver",
+    "family": "software engineer",
+    "level": "mid",
+    "description": "Build python and fastapi services with react interfaces.",
+    "skills": [
+      "python",
+      "fastapi",
+      "react"
+    ]
+  },
+  {
+    "id": "p016",
+    "title": "UX Designer",
+    "company": "DesignNest",
+    "location": "Remote",
+    "family": "designer",
+    "level": "mid",
+    "description": "Design product flows, run user research, and maintain the design system.",
+    "skills": [
+      "figma"
+    ]
+  },
+  {
+    "id": "p017",
+    "title": "Full Stack Engineer",
+    "company": "ShopHarbor",
+    "location": "New York",
+    "family": "full stack",
+    "level": "mid",
+    "description": "Build react and typescript storefront experiences for retail customers.",
+    "skills": [
+      "react",
+      "typescript"
+    ]
+  },
+  {
+    "id": "p018",
+    "title": "AI Engineer",
+    "company": "FernSystems",
+    "location": "San Francisco",
+    "family": "ai engineer",
+    "level": "mid",
+    "description": "Apply python to ranking problems and offline model analysis.",
+    "skills": [
+      "python"
+    ]
+  },
+  {
+    "id": "p019",
+    "title": "Software Engineer",
+    "company": "CloudMosaic",
+    "location": "Remote",
+    "family": "software engineer",
+    "level": "mid",
+    "description": "Maintain internal tools, triage tickets, and support operations teams.",
+    "skills": []
+  },
+  {
+    "id": "p020",
+    "title": "Applied AI Engineer",
+    "company": "ThamesAI",
+    "location": "London",
+    "family": "applied ai",
+    "level": "mid",
+    "description": "Build python llm applications, agents, and evaluation systems.",
+    "skills": [
+      "python",
+      "llm"
+    ]
+  },
+  {
+    "id": "p021",
+    "title": "Software Engineer",
+    "company": "HelioWorks",
+    "location": "New York",
+    "family": "software engineer",
+    "level": "mid",
+    "description": "Deliver python and fastapi APIs and llm-powered workflow features.",
+    "skills": [
+      "python",
+      "fastapi",
+      "llm"
+    ]
+  },
+  {
+    "id": "p022",
+    "title": "Full Stack Engineer",
+    "company": "BrightLedger",
+    "location": "Seattle",
+    "family": "full stack",
+    "level": "mid",
+    "description": "Create react and typescript experiences backed by fastapi services.",
+    "skills": [
+      "react",
+      "typescript",
+      "fastapi"
+    ]
+  },
+  {
+    "id": "p023",
+    "title": "Marketing Manager",
+    "company": "ShopHarbor",
+    "location": "New York",
+    "family": "marketing",
+    "level": "mid",
+    "description": "Run campaigns, write content, and manage brand partnerships.",
+    "skills": [
+      "content"
+    ]
+  },
+  {
+    "id": "p024",
+    "title": "Senior Software Engineer",
+    "company": "NovaForge",
+    "location": "Remote",
+    "family": "software engineer",
+    "level": "senior",
+    "description": "Build python services and react tools for support teams.",
+    "skills": [
+      "python",
+      "react"
+    ]
+  }
+]
