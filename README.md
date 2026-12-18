@@ -1,8 +1,9 @@
 # Reflex
 
 A backend-agnostic decision runtime for AI agents. Reflex turns a repeated
-question into a typed contract, routes it through rules, local models, hosted
-System One backends, or a frontier model, learns from outcomes, and moves
+question into a typed contract, routes it through rules today, with local
+models, hosted System One backends, and frontier models behind the same
+Backend contract as they land, learns from outcomes, and moves
 trusted traffic to cheaper tiers as evidence accumulates. Agent decision
 logic runs unchanged across model and tool backends: the interface is the
 durable asset, and no hosted backend is required for correctness.
@@ -35,7 +36,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,api]"
 
 ```
 reflex/core/         specs, policy, cascade, records (imports no model SDK)
-reflex/adapters/     rules, local, System One, LLM backends
+reflex/adapters/     rules adapter; local, System One, and LLM adapters land behind the same contract
 reflex/calibration/  threshold fitting, risk-coverage curves, drift monitors
 reflex/api/          FastAPI service
 reflex/eval/         neutral replay and benchmark harness
