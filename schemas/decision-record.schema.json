@@ -1,0 +1,261 @@
+{
+  "$defs": {
+    "Action": {
+      "description": "What the application is authorized to do with an accepted answer.",
+      "enum": [
+        "allow",
+        "ask",
+        "block"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "Mode": {
+      "enum": [
+        "shadow",
+        "active"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "TierAttempt": {
+      "properties": {
+        "abstain_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abstain Reason"
+        },
+        "abstained": {
+          "default": false,
+          "title": "Abstained",
+          "type": "boolean"
+        },
+        "answer": {
+          "default": null,
+          "title": "Answer"
+        },
+        "attempt_id": {
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "backend_name": {
+          "title": "Backend Name",
+          "type": "string"
+        },
+        "backend_version": {
+          "title": "Backend Version",
+          "type": "string"
+        },
+        "cost_estimate": {
+          "default": 0.0,
+          "title": "Cost Estimate",
+          "type": "number"
+        },
+        "invalid": {
+          "default": false,
+          "title": "Invalid",
+          "type": "boolean"
+        },
+        "invalid_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Invalid Reason"
+        },
+        "latency_ms": {
+          "default": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "tier": {
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt_id",
+        "tier",
+        "backend_name",
+        "backend_version"
+      ],
+      "title": "TierAttempt",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "abstain_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Abstain Reason"
+    },
+    "accepted": {
+      "default": false,
+      "title": "Accepted",
+      "type": "boolean"
+    },
+    "action": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Action"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "answer": {
+      "default": null,
+      "title": "Answer"
+    },
+    "attempts": {
+      "items": {
+        "$ref": "#/$defs/TierAttempt"
+      },
+      "title": "Attempts",
+      "type": "array"
+    },
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "feature_manifest": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Feature Manifest",
+      "type": "array"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "shadow"
+    },
+    "policy_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Hash"
+    },
+    "policy_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Id"
+    },
+    "policy_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Version"
+    },
+    "risk_estimate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Risk Estimate"
+    },
+    "spec_hash": {
+      "title": "Spec Hash",
+      "type": "string"
+    },
+    "spec_id": {
+      "title": "Spec Id",
+      "type": "string"
+    },
+    "spec_version": {
+      "title": "Spec Version",
+      "type": "string"
+    },
+    "state_hash": {
+      "title": "State Hash",
+      "type": "string"
+    },
+    "tenant": {
+      "default": "default",
+      "title": "Tenant",
+      "type": "string"
+    },
+    "timestamp": {
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "total_cost": {
+      "default": 0.0,
+      "title": "Total Cost",
+      "type": "number"
+    },
+    "total_latency_ms": {
+      "default": 0.0,
+      "title": "Total Latency Ms",
+      "type": "number"
+    }
+  },
+  "required": [
+    "decision_id",
+    "timestamp",
+    "spec_id",
+    "spec_version",
+    "spec_hash",
+    "state_hash",
+    "feature_manifest",
+    "attempts"
+  ],
+  "title": "DecisionRecord",
+  "type": "object"
+}

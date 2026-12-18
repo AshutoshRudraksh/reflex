@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "ConsequenceClass": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConsequenceClass",
+      "type": "string"
+    },
+    "DecisionType": {
+      "enum": [
+        "choice",
+        "score",
+        "boolean"
+      ],
+      "title": "DecisionType",
+      "type": "string"
+    },
+    "Fallback": {
+      "enum": [
+        "defer",
+        "fail_open",
+        "fail_closed"
+      ],
+      "title": "Fallback",
+      "type": "string"
+    },
+    "Mode": {
+      "enum": [
+        "shadow",
+        "active"
+      ],
+      "title": "Mode",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "consequence_class": {
+      "$ref": "#/$defs/ConsequenceClass",
+      "default": "low"
+    },
+    "fallback": {
+      "$ref": "#/$defs/Fallback",
+      "default": "defer"
+    },
+    "field_permissions": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Field Permissions",
+      "type": "object"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "min_support": {
+      "default": 30,
+      "minimum": 0,
+      "title": "Min Support",
+      "type": "integer"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "shadow"
+    },
+    "options": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Options"
+    },
+    "range": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Range"
+    },
+    "risk_target": {
+      "default": 0.05,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Risk Target",
+      "type": "number"
+    },
+    "state_schema": {
+      "default": "state-v1",
+      "title": "State Schema",
+      "type": "string"
+    },
+    "tiers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tiers",
+      "type": "array"
+    },
+    "type": {
+      "$ref": "#/$defs/DecisionType"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "type"
+  ],
+  "title": "DecisionSpec",
+  "type": "object"
+}

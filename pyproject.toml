@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reflex-runtime"
+version = "0.1.0"
+description = "Reflex: a backend-agnostic decision runtime for AI agents. Turn a repeated question into a typed contract; route it through rules, local models, hosted System One backends, or a frontier model; learn from outcomes."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.6"]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["pytest>=8", "hypothesis>=6", "httpx>=0.27", "fastapi>=0.110", "uvicorn>=0.29"]
+
+[project.scripts]
+reflex = "reflex.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["reflex*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
