@@ -8,11 +8,14 @@ from reflex.core.spec import (
 )
 from reflex.core.backend import Backend, BackendResult
 from reflex.core.records import DecisionRecord, Outcome, TierAttempt
+from reflex.core.policy import Policy
+from reflex.core.cascade import Cascade
 
 __all__ = [
     "Action",
     "Backend",
     "BackendResult",
+    "Cascade",
     "ConsequenceClass",
     "DecisionRecord",
     "DecisionSpec",
@@ -20,5 +23,6 @@ __all__ = [
     "Fallback",
     "Mode",
     "Outcome",
+    "Policy",
     "TierAttempt",
 ]

@@ -3,6 +3,7 @@
 Usage:
     reflex evaluate --spec spec.json --state state.json [--rules rules.json]
     reflex serve [--host 127.0.0.1] [--port 8000]
+    reflex demo [--out PATH]
 
 ``evaluate`` builds a DecisionSpec from JSON, attaches a RulesBackend when
 a rules file is given (a JSON list of rules, or ``{"rules": [...]}``), runs
@@ -47,6 +48,17 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_demo(args: argparse.Namespace) -> int:
+    """Run the job-watcher MVP end to end (examples/job-watcher/run.py)."""
+    import subprocess
+
+    run_py = Path(__file__).resolve().parent.parent / "examples" / "job-watcher" / "run.py"
+    cmd = [sys.executable, str(run_py)]
+    if args.out:
+        cmd += ["--out", args.out]
+    return subprocess.call(cmd)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn  # lazy: only needed when actually serving
 
@@ -67,6 +79,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_eval.add_argument("--state", required=True, help="path to a state JSON file")
     p_eval.add_argument("--rules", default=None, help="optional path to a rules JSON file")
     p_eval.set_defaults(func=_cmd_evaluate)
+
+    p_demo = sub.add_parser("demo", help="run the job-watcher MVP end to end")
+    p_demo.add_argument("--out", default=None, help="records JSONL output path")
+    p_demo.set_defaults(func=_cmd_demo)
 
     p_serve = sub.add_parser("serve", help="serve the HTTP API")
     p_serve.add_argument("--host", default="127.0.0.1")
