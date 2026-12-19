@@ -38,6 +38,13 @@ class Policy(BaseModel):
     support: int = Field(default=0, ge=0)
     min_support_met: bool = False
     fit_set_hash: str | None = None
+    # v0.2 A1 certification provenance: the confidence level the policy's
+    # risk claim was certified at, and the certified upper bound itself.
+    # Both are None for policies that carry no bound-based certification
+    # (e.g. hand-declared policies); a fitted policy that establishes a
+    # guarantee always sets both.
+    risk_confidence: float | None = None
+    risk_bound: float | None = None
 
     def content_hash(self) -> str:
         return content_hash(self.model_dump(mode="json"))

@@ -37,37 +37,16 @@
     }
   },
   "properties": {
-    "consequence_class": {
-      "$ref": "#/$defs/ConsequenceClass",
-      "default": "low"
-    },
-    "fallback": {
-      "$ref": "#/$defs/Fallback",
-      "default": "defer"
-    },
-    "field_permissions": {
-      "additionalProperties": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "title": "Field Permissions",
-      "type": "object"
-    },
     "id": {
       "title": "Id",
       "type": "string"
     },
-    "min_support": {
-      "default": 30,
-      "minimum": 0,
-      "title": "Min Support",
-      "type": "integer"
+    "version": {
+      "title": "Version",
+      "type": "string"
     },
-    "mode": {
-      "$ref": "#/$defs/Mode",
-      "default": "shadow"
+    "type": {
+      "$ref": "#/$defs/DecisionType"
     },
     "options": {
       "anyOf": [
@@ -106,6 +85,11 @@
       "default": null,
       "title": "Range"
     },
+    "state_schema": {
+      "default": "state-v1",
+      "title": "State Schema",
+      "type": "string"
+    },
     "risk_target": {
       "default": 0.05,
       "maximum": 1.0,
@@ -113,10 +97,20 @@
       "title": "Risk Target",
       "type": "number"
     },
-    "state_schema": {
-      "default": "state-v1",
-      "title": "State Schema",
-      "type": "string"
+    "risk_confidence": {
+      "default": 0.95,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.5,
+      "title": "Risk Confidence",
+      "type": "number"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "shadow"
+    },
+    "fallback": {
+      "$ref": "#/$defs/Fallback",
+      "default": "defer"
     },
     "tiers": {
       "items": {
@@ -125,12 +119,25 @@
       "title": "Tiers",
       "type": "array"
     },
-    "type": {
-      "$ref": "#/$defs/DecisionType"
+    "consequence_class": {
+      "$ref": "#/$defs/ConsequenceClass",
+      "default": "low"
     },
-    "version": {
-      "title": "Version",
-      "type": "string"
+    "min_support": {
+      "default": 30,
+      "minimum": 0,
+      "title": "Min Support",
+      "type": "integer"
+    },
+    "field_permissions": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Field Permissions",
+      "type": "object"
     }
   },
   "required": [

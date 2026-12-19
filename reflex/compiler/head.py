@@ -41,6 +41,16 @@ def featurize(state: dict[str, Any]) -> set[str]:
     return tokens
 
 
+def example_hash(state: dict[str, Any], label: bool) -> str:
+    """Canonical per-example hash, shared by training and certification.
+
+    Two examples are the same example iff their featurized state and
+    label agree; this is the identity the promotion gate uses to detect
+    certification-on-training leakage (v0.2, Grok gate catch A1.3).
+    """
+    return content_hash([sorted(featurize(state)), label])
+
+
 class LocalHead(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -49,6 +59,12 @@ class LocalHead(BaseModel):
     bias: float
     trained_on: int
     fit_set_hash: str
+    # Per-example hashes of the training set, so the promotion gate can
+    # prove a certification set is disjoint from training data instead
+    # of trusting the caller. Empty only for heads constructed by hand
+    # (not via train_head); the gate treats that as unverifiable and
+    # refuses to certify (see gate.py).
+    training_hashes: list[str] = []
 
     def score(self, state: dict[str, Any]) -> float:
         z = self.bias + sum(self.weights.get(t, 0.0) for t in featurize(state))
@@ -82,7 +98,8 @@ def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.
     bias = math.log((n_pos + 1) / (n_neg + 1))
     fit_hash = content_hash(sorted((sorted(featurize(s)), y) for s, y in examples))
     return LocalHead(version=version, weights=weights, bias=bias,
-                     trained_on=len(examples), fit_set_hash=fit_hash)
+                     trained_on=len(examples), fit_set_hash=fit_hash,
+                     training_hashes=sorted({example_hash(s, y) for s, y in examples}))
 
 
 class LocalHeadBackend:

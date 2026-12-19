@@ -32,15 +32,21 @@ def test_head_separates_clear_cases():
 
 
 def test_gate_passes_trained_head_and_rejects_chance_head():
+    # REWRITTEN in v0.2 (PR10, Grok gate catch A1.3) — the v0.1 version
+    # of this test certified the head on its own training examples:
+    # promotion_gate(head, examples) with head trained on `examples`.
+    # That is the leakage research lane 7 measured (leave-one-out on
+    # the same 21 examples collapses agreement to 8/21), so the check
+    # itself encoded the defect. The gate now refuses that call, and
+    # honest pass/fail behavior is tested on disjoint splits in
+    # tests/test_compiler_certification.py. What remains here: the
+    # refusal itself, on this file's own data.
     examples = _examples()
     head = train_head(examples)
     report = promotion_gate(head, examples, threshold=0.6, risk_target=0.10)
-    assert report.passed, report.reasons
-    # an untrained head (single example of each class) must not pass
-    weak = train_head([(POSTINGS[OUTCOMES[0]["posting_id"]], True),
-                       (POSTINGS[OUTCOMES[1]["posting_id"]], False)])
-    weak_report = promotion_gate(weak, examples, threshold=0.6, risk_target=0.10)
-    assert not weak_report.passed
+    assert not report.passed
+    assert report.training_overlap == len(examples)
+    assert any("intersects the training set" in r for r in report.reasons)
 
 
 def test_head_backend_honors_contract():

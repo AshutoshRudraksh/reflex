@@ -57,6 +57,11 @@ class DecisionSpec(BaseModel):
     range: tuple[float, float] | None = None  # required for SCORE
     state_schema: str = "state-v1"
     risk_target: float = Field(default=0.05, ge=0.0, le=1.0)
+    # Confidence level (1 - delta) for bound-based risk certification
+    # (v0.2 A1): a fitted policy may claim the risk target only when the
+    # one-sided Clopper-Pearson upper bound at this confidence is within
+    # the target. delta = 1 - risk_confidence.
+    risk_confidence: float = Field(default=0.95, gt=0.5, lt=1.0)
     mode: Mode = Mode.SHADOW
     fallback: Fallback = Fallback.DEFER
     tiers: list[str] = Field(default_factory=lambda: ["rules"])
