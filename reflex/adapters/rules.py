@@ -21,6 +21,8 @@ _OPS = {
     "not_in": lambda a, b: a not in b,
     "gte": lambda a, b: a is not None and a >= b,
     "lte": lambda a, b: a is not None and a <= b,
+    "gt": lambda a, b: a is not None and a > b,
+    "lt": lambda a, b: a is not None and a < b,
     "contains": lambda a, b: a is not None and b in a,
     "exists": lambda a, b: a is not None,
 }
