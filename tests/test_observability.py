@@ -297,6 +297,11 @@ def test_audit_log_writes_metadata_only(tmp_path):
         "spec_id": SPEC.id,
         "action": "allow",
         "accepted": True,
+        # v0.2 A2: mode and policy_hash joined the categorical line
+        # (Grok A2 audit: the trail must show them). Still metadata
+        # only — no answers, no state.
+        "mode": "active",
+        "policy_hash": None,
         "tier_of_answer": "rules",
         "timestamp": "2026-12-18T00:00:00Z",
     }
@@ -338,7 +343,14 @@ def well_formed_records(draw) -> list[DecisionRecord]:
             action = draw(st.sampled_from([Action.ALLOW, Action.ASK, Action.BLOCK]))
         else:
             answer = draw(st.one_of(st.none(), st.just(attempts[0].answer)))
-            action = draw(st.sampled_from([None, Action.ASK, Action.BLOCK]))
+            # v0.2 A2 invariant (i): a non-accepted record carrying an
+            # answer never carries BLOCK (production blocks are hard
+            # terminals — accepted — or answerless fallbacks), so the
+            # generator's well-formed space no longer pairs them.
+            if answer is not None:
+                action = draw(st.sampled_from([None, Action.ASK]))
+            else:
+                action = draw(st.sampled_from([None, Action.ASK, Action.BLOCK]))
         records.append(
             make_record(
                 decision_id=f"d{i}",
@@ -456,3 +468,59 @@ def test_audit_flags_the_v01_demo_record_shape():
     violations = audit_records([record], SPECS)
     assert any("shadow" in v for v in violations)
     assert any("policy_hash is None" in v for v in violations)
+
+
+# --- v0.2 A2 invariant (i), tightened after Grok's A2 audit -------------------
+
+def test_audit_i_catches_active_allow_on_an_answer_without_policy():
+    # The api-runner shape (p017/p019): active mode, action allow
+    # riding on a produced answer, no policy identity. Invariant (h)
+    # misses it when accepted=False; (i) gates the action itself.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.ALLOW,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+def test_audit_i_catches_block_without_hard_attempt_or_policy():
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.BLOCK,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+def test_audit_i_policy_less_dispositions_are_clean():
+    # POLICY_LESS_DISPOSITION_EXCEPTION: a policy-less cascade's
+    # proposal (ask, not accepted, no policy identity at all) ...
+    proposal = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.ASK,
+        policy_hash=None,
+    )
+    assert audit_records([proposal], SPECS) == []
+    # ... and its answerless fallback record.
+    fallback = make_record(
+        "d2",
+        attempts=[make_attempt(abstained=True)],
+        answer=None,
+        accepted=False,
+        action=Action.BLOCK,
+        abstain_reason="all tiers abstained",
+        policy_hash=None,
+    )
+    assert audit_records([fallback], SPECS) == []

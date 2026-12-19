@@ -49,6 +49,8 @@ export interface TierAttempt {
   abstain_reason?: string | null;
   invalid: boolean;
   invalid_reason?: string | null;
+  hard: boolean;
+  rejected: boolean;
   latency_ms: number;
   cost_estimate: number;
 }

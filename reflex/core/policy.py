@@ -58,10 +58,10 @@ class Policy(BaseModel):
         """
         # S6 stronger-evidence rule: high-consequence decisions require a
         # policy explicitly fitted with its support floor met.
-        if spec.consequence_class is ConsequenceClass.HIGH and not self.min_support_met:
+        if spec.consequence_class == ConsequenceClass.HIGH and not self.min_support_met:
             return False
 
-        if spec.type is DecisionType.SCORE:
+        if spec.type == DecisionType.SCORE:
             if self.accept_min_score is None:
                 return True
             # The ``score`` argument (backend confidence) is the primary

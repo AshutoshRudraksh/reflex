@@ -46,6 +46,22 @@ FAIL_OPEN_ALLOW_EXCEPTION = "fail-open-allow"
 #: policy_hash=None; the accepting attempt carries hard=True.
 HARD_TERMINAL_EXCEPTION = "hard-terminal-accept"
 
+#: Named exception to audit invariant (i) — the policy-less
+#: dispositions of S4 cold start / S3 fallback: a cascade running with
+#: NO policy produces records with policy_id / policy_version /
+#: policy_hash all None that are either proposals (action="ask",
+#: accepted=False, carrying the proposed answer) or pure fallback
+#: records (accepted=False, answer=None — no tier produced an answer,
+#: so the action is the spec's declared fallback). Both shapes are
+#: documented behavior. (A record forged by a non-cascade path into
+#: exactly these shapes is indistinguishable from a genuine
+#: policy-less record by content alone — which is precisely why A2
+#: deletes the non-cascade paths instead of asking the audit to solve
+#: a provenance problem. Every shape the deleted paths actually
+#: emitted — an action riding on a produced answer, or an acceptance
+#: — is caught.)
+POLICY_LESS_DISPOSITION_EXCEPTION = "policy-less-disposition"
+
 
 def _answer_attempt(record: DecisionRecord) -> TierAttempt | None:
     """The attempt that produced the record's answer, if any.
@@ -191,7 +207,14 @@ def audit_records(
     (g) v0.2 A2 (FR-5): a shadow-mode record never carries an action;
     (h) v0.2 A2: an accepted record carries a policy identity
         (policy_hash), unless the accepting attempt was a hard terminal
-        answer — HARD_TERMINAL_EXCEPTION (see the constant above).
+        answer — HARD_TERMINAL_EXCEPTION (see the constant above);
+    (i) v0.2 A2 (tightened after Grok's A2 audit): a record carrying an
+        ALLOW or BLOCK action carries a policy identity (policy_hash),
+        in any mode — the api-runner shape (active allow, no policy)
+        escapes (h) when accepted=False, so the action itself is
+        gated. Exceptions: FAIL_OPEN_ALLOW_EXCEPTION,
+        HARD_TERMINAL_EXCEPTION, and POLICY_LESS_DISPOSITION_EXCEPTION
+        (see the constants above).
     """
     violations: list[str] = []
 
@@ -224,7 +247,7 @@ def audit_records(
                 fail_open_exception = (
                     r.answer is None
                     and spec is not None
-                    and spec.fallback is Fallback.FAIL_OPEN
+                    and spec.fallback == Fallback.FAIL_OPEN
                 )
                 if not fail_open_exception:
                     violations.append(
@@ -242,7 +265,7 @@ def audit_records(
                         f"answer fails validation: {exc}"
                     )
 
-        if r.mode is Mode.SHADOW and r.action is not None:
+        if r.mode == Mode.SHADOW and r.action is not None:
             violations.append(
                 f"record {r.decision_id}: shadow-mode record carries "
                 f"action {r.action.value!r}; shadow never acts (FR-5)"
@@ -258,6 +281,32 @@ def audit_records(
                 f"None and no attempt is a hard terminal answer "
                 f"(acceptance without policy identity; exception: "
                 f"{HARD_TERMINAL_EXCEPTION})"
+            )
+
+        policy_less_disposition = (
+            r.policy_id is None
+            and r.policy_version is None
+            and not r.accepted
+            and (r.action == Action.ASK or r.answer is None)
+        )
+        if (
+            r.action in (Action.ALLOW, Action.BLOCK)
+            and r.policy_hash is None
+            and not any(a.hard for a in r.attempts)
+            and not policy_less_disposition
+            and not (
+                r.action == Action.ALLOW
+                and r.answer is None
+                and spec is not None
+                and spec.fallback == Fallback.FAIL_OPEN
+            )
+        ):
+            violations.append(
+                f"record {r.decision_id}: action is {r.action.value!r} "
+                f"but policy_hash is None and no named exception "
+                f"applies ({FAIL_OPEN_ALLOW_EXCEPTION} / "
+                f"{HARD_TERMINAL_EXCEPTION} / "
+                f"{POLICY_LESS_DISPOSITION_EXCEPTION})"
             )
 
         if r.attempts:
@@ -309,6 +358,11 @@ class AuditLog:
             "spec_id": record.spec_id,
             "action": record.action.value if record.action is not None else None,
             "accepted": record.accepted,
+            # v0.2 A2 (Grok A2 audit): mode and policy identity are
+            # categorical metadata, inside the telemetry boundary —
+            # the audit trail must show them.
+            "mode": record.mode.value if record.mode is not None else None,
+            "policy_hash": record.policy_hash,
             "tier_of_answer": attempt.tier if attempt is not None else None,
             "timestamp": record.timestamp,
         }

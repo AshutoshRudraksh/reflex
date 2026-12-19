@@ -37,16 +37,37 @@
     }
   },
   "properties": {
+    "consequence_class": {
+      "$ref": "#/$defs/ConsequenceClass",
+      "default": "low"
+    },
+    "fallback": {
+      "$ref": "#/$defs/Fallback",
+      "default": "defer"
+    },
+    "field_permissions": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Field Permissions",
+      "type": "object"
+    },
     "id": {
       "title": "Id",
       "type": "string"
     },
-    "version": {
-      "title": "Version",
-      "type": "string"
+    "min_support": {
+      "default": 30,
+      "minimum": 0,
+      "title": "Min Support",
+      "type": "integer"
     },
-    "type": {
-      "$ref": "#/$defs/DecisionType"
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "default": "shadow"
     },
     "options": {
       "anyOf": [
@@ -85,10 +106,12 @@
       "default": null,
       "title": "Range"
     },
-    "state_schema": {
-      "default": "state-v1",
-      "title": "State Schema",
-      "type": "string"
+    "risk_confidence": {
+      "default": 0.95,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.5,
+      "title": "Risk Confidence",
+      "type": "number"
     },
     "risk_target": {
       "default": 0.05,
@@ -97,20 +120,10 @@
       "title": "Risk Target",
       "type": "number"
     },
-    "risk_confidence": {
-      "default": 0.95,
-      "exclusiveMaximum": 1.0,
-      "exclusiveMinimum": 0.5,
-      "title": "Risk Confidence",
-      "type": "number"
-    },
-    "mode": {
-      "$ref": "#/$defs/Mode",
-      "default": "shadow"
-    },
-    "fallback": {
-      "$ref": "#/$defs/Fallback",
-      "default": "defer"
+    "state_schema": {
+      "default": "state-v1",
+      "title": "State Schema",
+      "type": "string"
     },
     "tiers": {
       "items": {
@@ -119,25 +132,12 @@
       "title": "Tiers",
       "type": "array"
     },
-    "consequence_class": {
-      "$ref": "#/$defs/ConsequenceClass",
-      "default": "low"
+    "type": {
+      "$ref": "#/$defs/DecisionType"
     },
-    "min_support": {
-      "default": 30,
-      "minimum": 0,
-      "title": "Min Support",
-      "type": "integer"
-    },
-    "field_permissions": {
-      "additionalProperties": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "title": "Field Permissions",
-      "type": "object"
+    "version": {
+      "title": "Version",
+      "type": "string"
     }
   },
   "required": [

@@ -154,7 +154,7 @@ def test_cascade_matches_reference_semantics(pairs, policy_kind, mode):
     assert len(rec.attempts) == exp_attempts
     assert len(calls) == exp_called
     # Record-shape invariants of the unified semantics:
-    if rec.mode is Mode.SHADOW:
+    if rec.mode == Mode.SHADOW:
         assert rec.action is None
     if rec.accepted:
         # Acceptance always traces to a policy or a hard terminal answer.
@@ -273,3 +273,30 @@ def test_shadow_rejection_escalates_and_never_acts():
     assert rec.action is None
     assert rec.accepted is True
     assert rec.policy_hash == pol.content_hash()
+
+
+def test_model_copy_shadow_spec_never_acts():
+    # Regression (Grok A2 audit latent bug): a spec built via
+    # model_copy carries mode as the raw string "shadow"; an identity
+    # (`is`) comparison against Mode.SHADOW would miss it and let a
+    # shadow record carry an action. The cascade compares with ==.
+    spec = _choice_spec(mode="active").model_copy(update={"mode": "shadow"})
+    pol = Policy(id="p", version="1", spec_id="c", accept_answers=["yes"])
+    rec = Cascade(spec, pol, {"t1": _Fixed("t1", _res("yes"))}).evaluate({})
+    assert rec.action is None
+    assert rec.accepted is True
+
+
+def test_shadow_hard_denial_records_no_action():
+    # Grok A2 audit item 2: the demo mirror recorded 8 hard-rule
+    # denials as action=allow in shadow mode. Through the production
+    # cascade a shadow hard denial is accepted (hard terminal) with
+    # NO action — and the audit's hard exception keeps it clean.
+    from reflex.observability import audit_records
+
+    spec = _choice_spec(mode="shadow", tiers=("t1",))
+    rec = Cascade(spec, None, {"t1": _Fixed("t1", _res("no", hard=True))}).evaluate({})
+    assert rec.action is None
+    assert rec.accepted is True
+    assert rec.attempts[0].hard is True
+    assert audit_records([rec], {spec.id: spec}) == []

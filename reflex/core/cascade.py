@@ -250,15 +250,18 @@ class Cascade:
                 answer = None
                 if abstain_reason is None:
                     abstain_reason = "all tiers abstained"
-                if spec.fallback is Fallback.FAIL_CLOSED:
+                if spec.fallback == Fallback.FAIL_CLOSED:
                     action = Action.BLOCK
-                elif spec.fallback is Fallback.FAIL_OPEN:
+                elif spec.fallback == Fallback.FAIL_OPEN:
                     action = Action.ALLOW
                 else:  # Fallback.DEFER
                     action = Action.ASK
 
-        if spec.mode is Mode.SHADOW:
+        if spec.mode == Mode.SHADOW:
             # FR-5: shadow computes identically but never acts.
+            # (== , not `is`: a spec built via model_copy can carry the
+            # raw string "shadow", and an identity check would silently
+            # let a shadow record act — Grok A2 audit latent bug.)
             action = None
 
         record = DecisionRecord(
@@ -299,7 +302,7 @@ class Cascade:
         """
         assert self.policy is not None
         if (
-            self.spec.type is DecisionType.CHOICE
+            self.spec.type == DecisionType.CHOICE
             and isinstance(answer, str)
             and answer in _ACTION_NAMES
         ):

@@ -58,6 +58,11 @@
           "title": "Cost Estimate",
           "type": "number"
         },
+        "hard": {
+          "default": false,
+          "title": "Hard",
+          "type": "boolean"
+        },
         "invalid": {
           "default": false,
           "title": "Invalid",
@@ -79,6 +84,11 @@
           "default": 0.0,
           "title": "Latency Ms",
           "type": "number"
+        },
+        "rejected": {
+          "default": false,
+          "title": "Rejected",
+          "type": "boolean"
         },
         "score": {
           "anyOf": [
