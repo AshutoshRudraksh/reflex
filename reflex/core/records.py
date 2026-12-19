@@ -27,6 +27,10 @@ class TierAttempt(BaseModel):
     abstain_reason: str | None = None
     invalid: bool = False  # backend output failed validation (S3 step 5)
     invalid_reason: str | None = None
+    # v0.2 A2: disposition of a valid answer, recorded on the attempt so
+    # the audit can reconstruct why the cascade moved on or stopped.
+    hard: bool = False  # terminal hard denial (metadata["hard"])
+    rejected: bool = False  # valid answer the policy did not accept
     latency_ms: float = 0.0
     cost_estimate: float = 0.0
 

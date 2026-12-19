@@ -44,12 +44,18 @@ def _policy_for(suite, spec_id):
 
 
 def test_core_cascade_matches_reference_runner_on_frozen_suite():
-    """For job.relevance and spend.approval (where accept semantics align),
-    the production Cascade must produce the same action as the eval
-    harness's expected outcome for every frozen scenario."""
+    """For all three frozen specs, the production Cascade must produce
+    the same action as the eval harness's expected outcome for every
+    frozen scenario.
+
+    v0.1 excluded access.review (14 scenarios): its action mapping
+    existed only in the eval reference runner, not in production
+    Policy semantics. v0.2 A2 unified the semantics in Cascade
+    (PR11), so the exclusion is removed and all 44 scenarios are
+    compared."""
     suite = _suite()
     checked = 0
-    for spec_id in ("job.relevance", "spend.approval"):
+    for spec_id in ("job.relevance", "spend.approval", "access.review"):
         spec = suite.specs[spec_id]
         cascade = Cascade(spec, _policy_for(suite, spec_id), _backends(suite, spec_id))
         for sc in suite.scenarios:
@@ -60,7 +66,7 @@ def test_core_cascade_matches_reference_runner_on_frozen_suite():
                 f"{sc.id}: cascade action {rec.action} != expected {sc.expected_action}"
             )
             checked += 1
-    assert checked == 30  # 18 job.relevance + 12 spend.approval
+    assert checked == 44  # 18 job.relevance + 12 spend.approval + 14 access.review
 
 
 def test_calibration_dict_constructs_policy_and_drives_cascade():

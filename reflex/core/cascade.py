@@ -1,12 +1,40 @@
 """Cascade: the tiered execution path (design doc S3) and lifecycle (S4).
 
-Tiers run cheapest-first in the order the spec declares. The cascade stops
-at the first valid answer: acceptance of that answer is a policy question
-(``reflex.core.policy``), never a backend question. Abstentions and invalid
-outputs escalate to the next tier. When no tier yields a valid answer, the
-spec's fallback governs. In shadow mode everything is computed identically
-but the record's action is None — shadow never affects the application
-(FR-5, design doc S4 cold-start rule).
+This is the ONLY execution path in Reflex (v0.2 A2). The API, the CLI,
+the demo, and the eval reference runner all compose decisions through
+this class; the stopgap mirrors that once shadowed it (``api/runner``,
+the job-watcher evaluate loop, the eval reference implementation) are
+gone.
+
+Semantics (the reference table; tests/test_cascade_semantics.py checks
+the implementation against an independent encoding of it):
+
+- Tiers run cheapest-first in the order the spec declares; a missing
+  backend is skipped without an attempt.
+- Abstentions and invalid outputs escalate to the next tier.
+- A valid answer carrying ``metadata["hard"]`` is terminal: accepted,
+  action BLOCK, regardless of policy.
+- A valid answer the policy accepts is terminal: accepted, action is
+  the policy's ``action_on_accept`` — except that a CHOICE answer which
+  itself names an action (``allow`` / ``ask`` / ``block``) IS the
+  action. (This unifies the production cascade with the eval reference
+  semantics for action-valued specs such as ``access.review``; the
+  v0.1 divergence between the two is closed here.)
+- A valid answer the policy REJECTS no longer terminates the cascade
+  (v0.2 A2; v0.1 stopped at the first valid answer): the attempt is
+  recorded with ``rejected=True``, the answer is remembered as the
+  latest proposal, and the cascade escalates.
+- With no policy (cold start, S4), the first valid answer is terminal:
+  nothing is ever accepted, the proposal is recorded, action ASK.
+- When tiers run out: if any proposal was made, the record carries the
+  LAST proposal with accepted=False and action ASK; if none was, the
+  spec's fallback governs (defer=ASK, fail_closed=BLOCK,
+  fail_open=ALLOW with no answer — the documented P2 exception).
+- In shadow mode everything is computed identically but the record's
+  action is None — shadow never affects the application (FR-5). A
+  shadow record therefore never carries an action, and an accepted
+  shadow record always traces to a policy (or a hard terminal answer):
+  the audit invariants in ``reflex.observability`` enforce both.
 """
 
 from __future__ import annotations
@@ -19,8 +47,10 @@ from reflex.core.backend import Backend
 from reflex.core.hashing import content_hash
 from reflex.core.policy import Policy
 from reflex.core.records import DecisionRecord, TierAttempt
-from reflex.core.spec import Action, DecisionSpec, Fallback, Mode
+from reflex.core.spec import Action, DecisionSpec, DecisionType, Fallback, Mode
 from reflex.core.validation import InvalidAnswer, validate_answer
+
+_ACTION_NAMES = {a.value for a in Action}
 
 
 class Cascade:
@@ -30,11 +60,17 @@ class Cascade:
         policy: Policy | None,
         backends: dict[str, Backend],
         deadline_ms: int = 2000,
+        audit_log: Any | None = None,
     ):
         self.spec = spec
         self.policy = policy
         self.backends = dict(backends)
         self.deadline_ms = deadline_ms
+        # Optional reflex.observability.AuditLog: every fresh record this
+        # cascade produces is emitted to it (idempotent cache hits are
+        # not re-emitted). This is the single audit wiring for every
+        # entry point that composes through Cascade.
+        self.audit_log = audit_log
         self._by_idempotency_key: dict[str, DecisionRecord] = {}
 
     def evaluate(
@@ -56,6 +92,7 @@ class Cascade:
         action: Action | None = None
         abstain_reason: str | None = None
         found_valid = False
+        terminal = False
 
         for tier in spec.tiers:
             backend = self.backends.get(tier)
@@ -107,8 +144,83 @@ class Cascade:
                 abstain_reason = str(exc)
                 continue
 
-            # First valid answer: record the attempt and stop, whatever
-            # the acceptance decision is.
+            # A valid answer. Its disposition decides whether the
+            # cascade stops here or escalates.
+            found_valid = True
+            is_hard = bool(result.metadata.get("hard"))
+
+            if is_hard:
+                # Terminal hard denial: accepted as a decision, action
+                # BLOCK, regardless of policy (even with no policy).
+                attempts.append(
+                    TierAttempt(
+                        attempt_id=str(uuid.uuid4()),
+                        tier=tier,
+                        backend_name=result.backend_name,
+                        backend_version=result.backend_version,
+                        answer=result.answer,
+                        score=result.score,
+                        abstained=False,
+                        hard=True,
+                        latency_ms=result.latency_ms,
+                        cost_estimate=result.cost_estimate,
+                    )
+                )
+                answer = result.answer
+                accepted = True
+                action = Action.BLOCK
+                abstain_reason = None
+                terminal = True
+                break
+
+            if self.policy is None:
+                # Cold start (S4): no fitted policy, so nothing is ever
+                # accepted. Terminal at the first valid answer: the
+                # proposal is recorded and the application is asked.
+                attempts.append(
+                    TierAttempt(
+                        attempt_id=str(uuid.uuid4()),
+                        tier=tier,
+                        backend_name=result.backend_name,
+                        backend_version=result.backend_version,
+                        answer=result.answer,
+                        score=result.score,
+                        abstained=False,
+                        latency_ms=result.latency_ms,
+                        cost_estimate=result.cost_estimate,
+                    )
+                )
+                answer = result.answer
+                accepted = False
+                action = Action.ASK
+                abstain_reason = "no fitted policy"
+                terminal = True
+                break
+
+            if self.policy.accepts(spec, result.answer, result.score):
+                attempts.append(
+                    TierAttempt(
+                        attempt_id=str(uuid.uuid4()),
+                        tier=tier,
+                        backend_name=result.backend_name,
+                        backend_version=result.backend_version,
+                        answer=result.answer,
+                        score=result.score,
+                        abstained=False,
+                        latency_ms=result.latency_ms,
+                        cost_estimate=result.cost_estimate,
+                    )
+                )
+                answer = result.answer
+                accepted = True
+                action = self._action_on_accept(result.answer)
+                abstain_reason = None
+                terminal = True
+                break
+
+            # Valid but rejected by the policy (A2): record the attempt
+            # as rejected, remember the proposal, and escalate. A later
+            # tier may still produce an accepted (or hard) answer.
             attempts.append(
                 TierAttempt(
                     attempt_id=str(uuid.uuid4()),
@@ -118,52 +230,38 @@ class Cascade:
                     answer=result.answer,
                     score=result.score,
                     abstained=False,
+                    rejected=True,
                     latency_ms=result.latency_ms,
                     cost_estimate=result.cost_estimate,
                 )
             )
-            found_valid = True
-            answer = result.answer
+            answer = result.answer  # latest proposal so far
+            abstain_reason = "policy did not accept answer"
+            continue
 
-            if result.metadata.get("hard"):
-                # Terminal hard denial: accepted as a decision, action BLOCK,
-                # regardless of policy (even with no policy at all).
-                accepted = True
-                action = Action.BLOCK
-                abstain_reason = None
-            elif self.policy is not None and self.policy.accepts(
-                spec, result.answer, result.score
-            ):
-                accepted = True
-                action = self.policy.action_on_accept
-                abstain_reason = None
-            elif self.policy is None:
-                # Cold start (S4): no fitted policy, so nothing is ever
-                # accepted. The proposed answer is recorded for shadow /
-                # descriptive use and the application is asked.
-                accepted = False
-                action = Action.ASK
-                abstain_reason = "no fitted policy"
-            else:
-                accepted = False
-                action = Action.ASK
-                abstain_reason = "policy did not accept answer"
-            break
-
-        if not found_valid:
-            answer = None
+        if not terminal:
             accepted = False
-            if abstain_reason is None:
-                abstain_reason = "all tiers abstained"
-            if spec.fallback is Fallback.FAIL_CLOSED:
-                action = Action.BLOCK
-            elif spec.fallback is Fallback.FAIL_OPEN:
-                action = Action.ALLOW
-            else:  # Fallback.DEFER
+            if found_valid:
+                # Every valid answer was rejected: ask, carrying the
+                # last proposal. The fallback does not apply — the
+                # policy's rejections are themselves the disposition.
                 action = Action.ASK
+            else:
+                answer = None
+                if abstain_reason is None:
+                    abstain_reason = "all tiers abstained"
+                if spec.fallback == Fallback.FAIL_CLOSED:
+                    action = Action.BLOCK
+                elif spec.fallback == Fallback.FAIL_OPEN:
+                    action = Action.ALLOW
+                else:  # Fallback.DEFER
+                    action = Action.ASK
 
-        if spec.mode is Mode.SHADOW:
+        if spec.mode == Mode.SHADOW:
             # FR-5: shadow computes identically but never acts.
+            # (== , not `is`: a spec built via model_copy can carry the
+            # raw string "shadow", and an identity check would silently
+            # let a shadow record act — Grok A2 audit latent bug.)
             action = None
 
         record = DecisionRecord(
@@ -191,4 +289,22 @@ class Cascade:
 
         if idempotency_key is not None:
             self._by_idempotency_key[idempotency_key] = record
+        if self.audit_log is not None:
+            self.audit_log.emit(record)
         return record
+
+    def _action_on_accept(self, answer: Any) -> Action:
+        """Action for a policy-accepted answer.
+
+        A CHOICE answer that itself names an action IS the action
+        (action-valued specs such as access.review); anything else
+        takes the policy's declared action_on_accept.
+        """
+        assert self.policy is not None
+        if (
+            self.spec.type == DecisionType.CHOICE
+            and isinstance(answer, str)
+            and answer in _ACTION_NAMES
+        ):
+            return Action(answer)
+        return self.policy.action_on_accept

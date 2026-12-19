@@ -18,7 +18,11 @@ Endpoints:
   spec, returning (and persisting) fresh DecisionRecords.
 
 Unknown spec ids return 404 on every endpoint. Evaluation is composed
-through the stopgap ``reflex.api.runner`` until the cascade PR lands.
+through the production ``reflex.core.cascade.Cascade`` (v0.2 A2; the
+stopgap ``reflex.api.runner`` mirror was deleted in PR11). Registered
+cascades emit every record to the app AuditLog, and
+``GET /v1/metrics/{spec_id}`` surfaces the PR4 audit invariants over
+the persisted records.
 """
 
 from __future__ import annotations
@@ -28,10 +32,12 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from reflex.api.runner import run_decision
 from reflex.core.backend import Backend
+from reflex.core.cascade import Cascade
+from reflex.core.policy import Policy
 from reflex.core.records import DecisionRecord, Outcome
 from reflex.core.spec import DecisionSpec
+from reflex.observability import AuditLog, audit_records
 from reflex.storage import Store
 
 
@@ -62,17 +68,42 @@ def create_app(store: Store) -> FastAPI:
     # (spec_id, idempotency_key) -> decision_id
     idempotency: dict[tuple[str, str], str] = {}
     app.state.idempotency = idempotency
+    # v0.2 A2: one AuditLog for every cascade this app composes, and one
+    # Cascade per registered spec — the single production path.
+    audit_log = AuditLog()
+    app.state.audit_log = audit_log
+    cascades: dict[str, Cascade] = {}
+    app.state.cascades = cascades
 
     def register_decision(
-        spec: DecisionSpec, backends: dict[str, Backend]
+        spec: DecisionSpec,
+        backends: dict[str, Backend],
+        policy: Policy | None = None,
     ) -> None:
         """Register a spec and its backends for evaluation; also persist
-        the spec in the store (immutable registration)."""
+        the spec in the store (immutable registration).
+
+        The decision runs through a production Cascade wired to the
+        app AuditLog. With no policy the cascade is in cold start:
+        proposals are recorded but never accepted (S4).
+        """
         store.register_spec(spec)
         registry[spec.id] = (spec, dict(backends))
+        cascades[spec.id] = Cascade(
+            spec, policy, dict(backends), audit_log=audit_log
+        )
 
     app.state.register_decision = register_decision
     app.register_decision = register_decision  # type: ignore[attr-defined]
+
+    def _cascade_for(spec_id: str) -> Cascade:
+        spec, backends = _known_spec(spec_id)
+        cascade = cascades.get(spec_id)
+        if cascade is None:
+            # Spec known only via the store: cold-start cascade.
+            cascade = Cascade(spec, None, backends, audit_log=audit_log)
+            cascades[spec_id] = cascade
+        return cascade
 
     def _known_spec(spec_id: str) -> tuple[DecisionSpec, dict[str, Backend]]:
         entry = registry.get(spec_id)
@@ -93,7 +124,9 @@ def create_app(store: Store) -> FastAPI:
                 prior = store.get_record(prior_id)
                 if prior is not None:
                     return prior.model_dump(mode="json")
-        record = run_decision(spec, backends, body.state, tenant=body.tenant or "default")
+        record = _cascade_for(spec_id).evaluate(
+            body.state, tenant=body.tenant or "default"
+        )
         store.save_record(record)
         if body.idempotency_key is not None:
             idempotency[(spec_id, body.idempotency_key)] = record.decision_id
@@ -127,25 +160,33 @@ def create_app(store: Store) -> FastAPI:
 
     @app.get("/v1/metrics/{spec_id}")
     def metrics(spec_id: str) -> dict[str, Any]:
-        _known_spec(spec_id)
+        spec, _backends = _known_spec(spec_id)
         records = store.list_records(spec_id)
         decisions = len(records)
         accepted = sum(1 for r in records if r.accepted)
         outcomes_attached = sum(len(store.outcomes_for(r.decision_id)) for r in records)
+        # PR4 audit, surfaced (v0.2 A2 / Grok catch A2.2): the persisted
+        # records for this spec, checked against the audit invariants.
+        violations = audit_records(records, {spec_id: spec})
         return {
             "spec_id": spec_id,
             "decisions": decisions,
             "accepted": accepted,
             "coverage": (accepted / decisions) if decisions else 0.0,
             "outcomes_attached": outcomes_attached,
+            "audit": {
+                "records_audited": decisions,
+                "violations": violations,
+            },
         }
 
     @app.post("/v1/replays")
     def replay(body: ReplayRequest) -> list[dict[str, Any]]:
-        spec, backends = _known_spec(body.spec_id)
+        _known_spec(body.spec_id)
+        cascade = _cascade_for(body.spec_id)
         out: list[dict[str, Any]] = []
         for state in body.states:
-            record = run_decision(spec, backends, state)
+            record = cascade.evaluate(state)
             store.save_record(record)
             out.append(record.model_dump(mode="json"))
         return out

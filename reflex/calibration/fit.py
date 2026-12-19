@@ -57,7 +57,7 @@ from __future__ import annotations
 
 import math
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from reflex.core.hashing import content_hash
 from reflex.core.spec import DecisionSpec
@@ -137,6 +137,8 @@ def clopper_pearson_upper(errors: int, n: int, confidence: float) -> float:
     ``1 - confidence``. Equivalently ``BetaInv(confidence; errors + 1,
     n - errors)``. ``n == 0`` certifies nothing and returns 1.0.
     """
+    if errors < 0 or errors > n:
+        raise ValueError("errors must satisfy 0 <= errors <= n")
     if n <= 0:
         return 1.0
     if errors >= n:
@@ -182,6 +184,17 @@ class LabeledExample(BaseModel):
     score: float
     correct: bool
     subgroup: str | None = None
+
+    @field_validator("score")
+    @classmethod
+    def _score_must_be_finite(cls, v: float) -> float:
+        # A NaN score silently corrupts threshold grouping (NaN != NaN)
+        # — in the PR10 cumulative curve walk it hung the fitter
+        # outright (adversarial finding, fixed here at the contract
+        # boundary). Non-finite scores are rejected, never fitted.
+        if not math.isfinite(v):
+            raise ValueError("score must be finite")
+        return v
 
 
 class CurvePoint(BaseModel):
@@ -261,7 +274,13 @@ def risk_coverage_curve(examples: list[LabeledExample]) -> list[CurvePoint]:
 
 
 def _fit_set_hash(examples: list[LabeledExample]) -> str:
-    tuples = sorted((e.score, e.correct, e.subgroup) for e in examples)
+    # Sort key normalizes subgroup (None sorts as ""): raw tuple sort
+    # raises TypeError on mixed None/str subgroups (pre-existing v0.1
+    # defect in this path, caught by the PR10 adversarial pass).
+    tuples = sorted(
+        ((e.score, e.correct, e.subgroup) for e in examples),
+        key=lambda t: (t[0], t[1], "" if t[2] is None else t[2]),
+    )
     # JSON-canonical form: tuples -> lists, None preserved.
     payload = [[s, c, g] for (s, c, g) in tuples]
     return content_hash(payload)

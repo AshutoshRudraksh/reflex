@@ -18,8 +18,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `reflex`
 
 from evaluate import evaluate_all  # noqa: E402
+from reflex.observability import AuditLog, audit_records  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ACCEPT_THRESHOLD = 0.6
@@ -39,7 +41,9 @@ def main() -> int:
     outcomes = json.loads((HERE / "data" / "outcomes.json").read_text(encoding="utf-8"))
     outcome_by_id = {o["posting_id"]: o["outcome"] for o in outcomes}
 
-    spec, records = evaluate_all(postings)  # SHADOW mode
+    audit_log = AuditLog()
+    spec, records = evaluate_all(postings, audit_log=audit_log)  # SHADOW mode
+    violations = audit_records(records, {spec.id: spec})
     by_posting = {p["id"]: p for p in postings}
     record_by_decision = {r.decision_id: r for r in records}
 
@@ -91,6 +95,9 @@ def main() -> int:
     print(f"selective risk: {selective_risk:.4f}")
     print(f"mean latency ms: {mean_latency:.3f}")
     print(f"total cost: {total_cost:.2f}")
+    print(f"audit violations: {len(violations)}")
+    for violation in violations:
+        print(f"  {violation}")
     print(f"records written: {out_path}")
     return 0
 

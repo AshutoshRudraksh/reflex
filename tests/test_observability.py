@@ -33,6 +33,7 @@ def make_attempt(
     invalid: bool = False,
     latency_ms: float = 10.0,
     cost_estimate: float = 0.0,
+    hard: bool = False,
 ) -> TierAttempt:
     return TierAttempt(
         attempt_id=attempt_id,
@@ -44,6 +45,7 @@ def make_attempt(
         abstain_reason="no opinion" if abstained else None,
         invalid=invalid,
         invalid_reason="failed validation" if invalid else None,
+        hard=hard,
         latency_ms=latency_ms,
         cost_estimate=cost_estimate,
     )
@@ -59,6 +61,8 @@ def make_record(
     spec: DecisionSpec = SPEC,
     total_latency_ms: float | None = None,
     total_cost: float | None = None,
+    policy_hash: str | None = None,
+    mode: Mode = Mode.ACTIVE,
 ) -> DecisionRecord:
     attempts = attempts if attempts is not None else []
     if total_latency_ms is None:
@@ -71,6 +75,9 @@ def make_record(
         spec_id=spec.id,
         spec_version=spec.version,
         spec_hash=spec.content_hash(),
+        policy_id="policy-1" if policy_hash else None,
+        policy_version="1" if policy_hash else None,
+        policy_hash=policy_hash,
         state_hash="state-hash",
         feature_manifest=["x"],
         attempts=attempts,
@@ -78,19 +85,22 @@ def make_record(
         accepted=accepted,
         action=action,
         abstain_reason=abstain_reason,
-        mode=Mode.ACTIVE,
+        mode=mode,
         total_latency_ms=total_latency_ms,
         total_cost=total_cost,
     )
 
 
 def accepted_record(decision_id: str, answer=0.8, tier: str = "rules") -> DecisionRecord:
+    # v0.2 A2: an accepted record carries its policy identity — the
+    # fixture now sets policy_hash, as every production record does.
     return make_record(
         decision_id=decision_id,
         attempts=[make_attempt(tier=tier, answer=answer, cost_estimate=0.125)],
         answer=answer,
         accepted=True,
         action=Action.ALLOW,
+        policy_hash="policy-hash",
     )
 
 
@@ -105,6 +115,7 @@ def metrics_fixture():
         answer=0.8,
         accepted=True,
         action=Action.ALLOW,
+        policy_hash="policy-hash",
     )
     r2 = make_record(
         "d2",
@@ -115,6 +126,7 @@ def metrics_fixture():
         answer=0.3,
         accepted=True,
         action=Action.ALLOW,
+        policy_hash="policy-hash",
     )
     r3 = make_record(
         "d3",
@@ -205,6 +217,7 @@ def test_audit_catches_accepted_without_matching_attempt():
         answer=0.9,  # no attempt produced this answer
         accepted=True,
         action=Action.ASK,
+        policy_hash="policy-hash",  # isolate invariant (b)
     )
     violations = audit_records([record], SPECS)
     assert len(violations) == 1
@@ -220,6 +233,7 @@ def test_audit_catches_allow_with_invalid_answer():
         answer=1.5,
         accepted=True,
         action=Action.ALLOW,
+        policy_hash="policy-hash",  # isolate invariant (c)
     )
     violations = audit_records([record], SPECS)
     assert len(violations) == 1
@@ -283,6 +297,11 @@ def test_audit_log_writes_metadata_only(tmp_path):
         "spec_id": SPEC.id,
         "action": "allow",
         "accepted": True,
+        # v0.2 A2: mode and policy_hash joined the categorical line
+        # (Grok A2 audit: the trail must show them). Still metadata
+        # only — no answers, no state.
+        "mode": "active",
+        "policy_hash": None,
         "tier_of_answer": "rules",
         "timestamp": "2026-12-18T00:00:00Z",
     }
@@ -324,7 +343,14 @@ def well_formed_records(draw) -> list[DecisionRecord]:
             action = draw(st.sampled_from([Action.ALLOW, Action.ASK, Action.BLOCK]))
         else:
             answer = draw(st.one_of(st.none(), st.just(attempts[0].answer)))
-            action = draw(st.sampled_from([None, Action.ASK, Action.BLOCK]))
+            # v0.2 A2 invariant (i): a non-accepted record carrying an
+            # answer never carries BLOCK (production blocks are hard
+            # terminals — accepted — or answerless fallbacks), so the
+            # generator's well-formed space no longer pairs them.
+            if answer is not None:
+                action = draw(st.sampled_from([None, Action.ASK]))
+            else:
+                action = draw(st.sampled_from([None, Action.ASK, Action.BLOCK]))
         records.append(
             make_record(
                 decision_id=f"d{i}",
@@ -332,6 +358,9 @@ def well_formed_records(draw) -> list[DecisionRecord]:
                 answer=answer,
                 accepted=accepted,
                 action=action,
+                # v0.2 A2 invariant (h): accepted records carry policy
+                # identity — the generator's accepted records do too.
+                policy_hash="policy-hash" if accepted else None,
             )
         )
     return records
@@ -341,3 +370,157 @@ def well_formed_records(draw) -> list[DecisionRecord]:
 @settings(max_examples=50, deadline=None)
 def test_audit_accepts_every_well_formed_record_set(records):
     assert audit_records(records, SPECS) == []
+
+
+# --- v0.2 A2 audit invariants (g), (h) and the named exceptions -------------
+
+FAIL_OPEN_SPEC = DecisionSpec(
+    id="fail.open", version="1", type="score", range=(0.0, 1.0),
+    mode="active", fallback="fail_open", tiers=["rules"],
+)
+FAIL_OPEN_SPECS = {FAIL_OPEN_SPEC.id: FAIL_OPEN_SPEC}
+
+
+def test_audit_catches_shadow_record_with_action():
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.8)],
+        answer=0.8,
+        accepted=False,
+        action=Action.ALLOW,
+        mode=Mode.SHADOW,
+        policy_hash="policy-hash",
+    )
+    violations = audit_records([record], SPECS)
+    assert any("shadow" in v and "action" in v for v in violations)
+
+
+def test_audit_catches_accepted_without_policy_identity():
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.8)],
+        answer=0.8,
+        accepted=True,
+        action=Action.ALLOW,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+def test_audit_hard_terminal_accept_without_policy_is_clean():
+    # HARD_TERMINAL_EXCEPTION: a hard terminal answer is accepted by
+    # construction even with no policy attached.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.8, hard=True)],
+        answer=0.8,
+        accepted=True,
+        action=Action.BLOCK,
+        policy_hash=None,
+    )
+    assert audit_records([record], SPECS) == []
+
+
+def test_audit_fail_open_allow_is_the_named_exception():
+    # FAIL_OPEN_ALLOW_EXCEPTION (P2): fail_open spec, no valid answer,
+    # action allow with accepted=False and answer=None is the
+    # documented disposition — not a violation.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(abstained=True)],
+        answer=None,
+        accepted=False,
+        action=Action.ALLOW,
+        abstain_reason="all tiers abstained",
+        spec=FAIL_OPEN_SPEC,
+    )
+    assert audit_records([record], FAIL_OPEN_SPECS) == []
+
+
+def test_audit_allow_without_acceptance_violates_for_defer_spec():
+    # The same record shape under a defer spec is NOT the exception.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(abstained=True)],
+        answer=None,
+        accepted=False,
+        action=Action.ALLOW,
+        abstain_reason="all tiers abstained",
+    )
+    violations = audit_records([record], SPECS)
+    assert any("allow" in v and "not accepted" in v for v in violations)
+
+
+def test_audit_flags_the_v01_demo_record_shape():
+    # The exact shape the deleted demo mirror loop emitted (Grok catch
+    # A2.1a): shadow mode, action "allow", accepted, no policy identity.
+    # Under v0.1's audit this passed with 0 violations; now it must not.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.8)],
+        answer=0.8,
+        accepted=True,
+        action=Action.ALLOW,
+        mode=Mode.SHADOW,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("shadow" in v for v in violations)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+# --- v0.2 A2 invariant (i), tightened after Grok's A2 audit -------------------
+
+def test_audit_i_catches_active_allow_on_an_answer_without_policy():
+    # The api-runner shape (p017/p019): active mode, action allow
+    # riding on a produced answer, no policy identity. Invariant (h)
+    # misses it when accepted=False; (i) gates the action itself.
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.ALLOW,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+def test_audit_i_catches_block_without_hard_attempt_or_policy():
+    record = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.BLOCK,
+        policy_hash=None,
+    )
+    violations = audit_records([record], SPECS)
+    assert any("policy_hash is None" in v for v in violations)
+
+
+def test_audit_i_policy_less_dispositions_are_clean():
+    # POLICY_LESS_DISPOSITION_EXCEPTION: a policy-less cascade's
+    # proposal (ask, not accepted, no policy identity at all) ...
+    proposal = make_record(
+        "d1",
+        attempts=[make_attempt(answer=0.65)],
+        answer=0.65,
+        accepted=False,
+        action=Action.ASK,
+        policy_hash=None,
+    )
+    assert audit_records([proposal], SPECS) == []
+    # ... and its answerless fallback record.
+    fallback = make_record(
+        "d2",
+        attempts=[make_attempt(abstained=True)],
+        answer=None,
+        accepted=False,
+        action=Action.BLOCK,
+        abstain_reason="all tiers abstained",
+        policy_hash=None,
+    )
+    assert audit_records([fallback], SPECS) == []

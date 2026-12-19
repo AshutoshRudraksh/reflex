@@ -72,9 +72,9 @@ class DecisionSpec(BaseModel):
 
     @model_validator(mode="after")
     def _check_shape(self) -> "DecisionSpec":
-        if self.type is DecisionType.CHOICE and not self.options:
+        if self.type == DecisionType.CHOICE and not self.options:
             raise ValueError("choice specs require a non-empty options list")
-        if self.type is DecisionType.SCORE:
+        if self.type == DecisionType.SCORE:
             if self.range is None or not (self.range[0] < self.range[1]):
                 raise ValueError("score specs require range=(min, max) with min < max")
         if not self.tiers:

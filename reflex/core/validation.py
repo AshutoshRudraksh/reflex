@@ -17,15 +17,15 @@ class InvalidAnswer(ValueError):
 
 def validate_answer(spec: DecisionSpec, answer: Any) -> None:
     """Raise InvalidAnswer unless ``answer`` conforms to ``spec``."""
-    if spec.type is DecisionType.CHOICE:
+    if spec.type == DecisionType.CHOICE:
         if answer not in (spec.options or []):
             raise InvalidAnswer(f"choice answer {answer!r} not in options {spec.options!r}")
-    elif spec.type is DecisionType.SCORE:
+    elif spec.type == DecisionType.SCORE:
         if isinstance(answer, bool) or not isinstance(answer, (int, float)):
             raise InvalidAnswer(f"score answer {answer!r} is not numeric")
         lo, hi = spec.range  # type: ignore[misc]
         if not (lo <= float(answer) <= hi):
             raise InvalidAnswer(f"score answer {answer!r} outside range {spec.range!r}")
-    elif spec.type is DecisionType.BOOLEAN:
+    elif spec.type == DecisionType.BOOLEAN:
         if not isinstance(answer, bool):
             raise InvalidAnswer(f"boolean answer {answer!r} is not a bool")
