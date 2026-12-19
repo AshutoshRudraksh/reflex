@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -66,15 +67,48 @@ POLICY_LESS_DISPOSITION_EXCEPTION = "policy-less-disposition"
 def _answer_attempt(record: DecisionRecord) -> TierAttempt | None:
     """The attempt that produced the record's answer, if any.
 
-    An attempt produced the answer when it did not abstain, was not invalid,
-    and its answer equals the record's answer.
+    An attempt produced the answer when it did not abstain, was not
+    invalid, was not REJECTED (a rejected answer is a proposal the
+    cascade moved past — it can never be the producing attempt of an
+    accepted record; PR11 adversarial finding), and its answer equals
+    the record's answer.
     """
     for attempt in record.attempts:
-        if attempt.abstained or attempt.invalid:
+        if attempt.abstained or attempt.invalid or attempt.rejected:
             continue
         if attempt.answer is not None and attempt.answer == record.answer:
             return attempt
     return None
+
+
+def _hard_answer_attempt(record: DecisionRecord) -> TierAttempt | None:
+    """The hard terminal attempt that produced the record's answer.
+
+    The HARD_TERMINAL_EXCEPTION is scoped to THIS attempt: a hard flag
+    on some other attempt (one that produced a different answer) does
+    not exempt a record from the policy-identity invariants (PR11
+    adversarial finding).
+    """
+    for attempt in record.attempts:
+        if (
+            attempt.hard
+            and not attempt.abstained
+            and not attempt.invalid
+            and attempt.answer is not None
+            and attempt.answer == record.answer
+        ):
+            return attempt
+    return None
+
+
+def _enum_value(value: Any) -> Any:
+    """``value`` for an enum member, the value itself otherwise.
+
+    Records built via model_copy can carry raw strings in enum fields;
+    the audit must REPORT such records, never crash on them (PR11
+    adversarial finding).
+    """
+    return value.value if isinstance(value, Enum) else value
 
 
 def _has_valid_answer(record: DecisionRecord) -> bool:
@@ -268,13 +302,13 @@ def audit_records(
         if r.mode == Mode.SHADOW and r.action is not None:
             violations.append(
                 f"record {r.decision_id}: shadow-mode record carries "
-                f"action {r.action.value!r}; shadow never acts (FR-5)"
+                f"action {_enum_value(r.action)!r}; shadow never acts (FR-5)"
             )
 
         if (
             r.accepted
             and r.policy_hash is None
-            and not any(a.hard for a in r.attempts)
+            and _hard_answer_attempt(r) is None
         ):
             violations.append(
                 f"record {r.decision_id}: accepted but policy_hash is "
@@ -283,16 +317,37 @@ def audit_records(
                 f"{HARD_TERMINAL_EXCEPTION})"
             )
 
+        # The answerless half of the policy-less disposition is scoped
+        # to the spec's OWN fallback: a policy-less BLOCK is the
+        # disposition only of a fail_closed spec — on a defer spec a
+        # policy-less cascade with no proposal yields ASK, never
+        # BLOCK (PR11 adversarial finding).
+        fallback_action = (
+            {
+                Fallback.DEFER: Action.ASK,
+                Fallback.FAIL_CLOSED: Action.BLOCK,
+                Fallback.FAIL_OPEN: Action.ALLOW,
+            }.get(spec.fallback)
+            if spec is not None
+            else None
+        )
         policy_less_disposition = (
             r.policy_id is None
             and r.policy_version is None
             and not r.accepted
-            and (r.action == Action.ASK or r.answer is None)
+            and (
+                r.action == Action.ASK
+                or (
+                    r.answer is None
+                    and fallback_action is not None
+                    and r.action == fallback_action
+                )
+            )
         )
         if (
             r.action in (Action.ALLOW, Action.BLOCK)
             and r.policy_hash is None
-            and not any(a.hard for a in r.attempts)
+            and _hard_answer_attempt(r) is None
             and not policy_less_disposition
             and not (
                 r.action == Action.ALLOW
@@ -302,7 +357,7 @@ def audit_records(
             )
         ):
             violations.append(
-                f"record {r.decision_id}: action is {r.action.value!r} "
+                f"record {r.decision_id}: action is {_enum_value(r.action)!r} "
                 f"but policy_hash is None and no named exception "
                 f"applies ({FAIL_OPEN_ALLOW_EXCEPTION} / "
                 f"{HARD_TERMINAL_EXCEPTION} / "
@@ -356,12 +411,12 @@ class AuditLog:
         line = {
             "decision_id": record.decision_id,
             "spec_id": record.spec_id,
-            "action": record.action.value if record.action is not None else None,
+            "action": _enum_value(record.action) if record.action is not None else None,
             "accepted": record.accepted,
             # v0.2 A2 (Grok A2 audit): mode and policy identity are
             # categorical metadata, inside the telemetry boundary —
             # the audit trail must show them.
-            "mode": record.mode.value if record.mode is not None else None,
+            "mode": _enum_value(record.mode) if record.mode is not None else None,
             "policy_hash": record.policy_hash,
             "tier_of_answer": attempt.tier if attempt is not None else None,
             "timestamp": record.timestamp,

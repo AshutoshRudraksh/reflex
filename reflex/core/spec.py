@@ -79,6 +79,11 @@ class DecisionSpec(BaseModel):
                 raise ValueError("score specs require range=(min, max) with min < max")
         if not self.tiers:
             raise ValueError("spec must declare at least one tier")
+        if len(set(self.tiers)) != len(self.tiers):
+            # A duplicated tier makes the cascade invoke the same
+            # backend twice and "escalate" a rejection to itself
+            # (PR11 adversarial finding); the contract forbids it.
+            raise ValueError("spec tiers must not contain duplicates")
         return self
 
     def content_hash(self) -> str:
