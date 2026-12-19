@@ -12,7 +12,9 @@ from reflex.calibration.fit import (
     FitResult,
     LabeledExample,
     calibration_metrics,
+    clopper_pearson_upper,
     fit_policy,
+    min_support_for,
     risk_coverage_curve,
 )
 from reflex.calibration.registry import PolicyRegistry
@@ -25,8 +27,10 @@ __all__ = [
     "LabeledExample",
     "PolicyRegistry",
     "calibration_metrics",
+    "clopper_pearson_upper",
     "detect_drift",
     "fit_policy",
+    "min_support_for",
     "population_stability_index",
     "risk_coverage_curve",
 ]
