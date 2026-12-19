@@ -12,8 +12,13 @@ head's own 21 training examples as the frozen set (research lane 7:
 leave-one-out on the same examples collapses agreement to 8/21). The
 gate now verifies disjointness itself, from the per-example training
 hashes the head carries: any frozen example whose hash appears in the
-head's training hashes fails the gate, and a head that carries no
-training hashes is unverifiable and also fails. Use
+head's training hashes fails the gate, a head that carries no training
+hashes is unverifiable and also fails, and a head whose hash list does
+not match its own training-hash commitment (set by train_head) is
+likewise unverifiable. Trust boundary, stated plainly: the gate
+protects against accidental leakage and inconsistent hash lists for
+heads produced in-process; a deliberately forged, self-consistent
+head object is outside this threat model. Use
 :func:`split_train_calibrate_certify` to build the three disjoint
 splits (train / calibrate / certify) from one labeled pool.
 """
@@ -99,6 +104,16 @@ def promotion_gate(
         reasons.append(
             "head carries no training hashes; certification disjointness "
             "cannot be verified, so the gate cannot certify this head"
+        )
+    elif (
+        head.training_hash_commitment is None
+        or content_hash(sorted(head.training_hashes)) != head.training_hash_commitment
+    ):
+        training_overlap = None
+        reasons.append(
+            "head's training hashes do not match its training-hash "
+            "commitment; the hash list is inconsistent or was edited, "
+            "so disjointness cannot be verified"
         )
     else:
         training_overlap = sum(

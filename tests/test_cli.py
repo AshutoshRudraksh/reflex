@@ -21,7 +21,17 @@ def test_cli_evaluate_with_rules(tmp_path, capsys):
         "rules.json",
         [{"field": "title", "op": "exists", "answer": True, "name": "has-title"}],
     )
-    rc = main(["evaluate", "--spec", spec, "--state", state, "--rules", rules])
+    # v0.2 A2: the CLI runs the production Cascade, which never accepts
+    # without a policy (the deleted api/runner mirror accepted
+    # unconditionally). The test now passes the accepting policy the
+    # old mirror implied, via the new --policy flag; assertions below
+    # are unchanged.
+    policy = _write(
+        tmp_path,
+        "policy.json",
+        {"id": "p", "version": "1", "spec_id": "gate.check", "accept_answers": [True]},
+    )
+    rc = main(["evaluate", "--spec", spec, "--state", state, "--rules", rules, "--policy", policy])
     assert rc == 0
     record = json.loads(capsys.readouterr().out)
     assert record["spec_id"] == "gate.check"

@@ -7,8 +7,9 @@ Usage:
 
 ``evaluate`` builds a DecisionSpec from JSON, attaches a RulesBackend when
 a rules file is given (a JSON list of rules, or ``{"rules": [...]}``), runs
-the stopgap runner from ``reflex.api.runner``, and prints the
-DecisionRecord JSON to stdout.
+the production ``reflex.core.cascade.Cascade`` (with the policy from
+``--policy`` when given; cold start otherwise), and prints the
+DecisionRecord JSON to stdout. Audit violations, if any, go to stderr.
 
 ``serve`` runs uvicorn (imported lazily) on ``create_app`` backed by a
 fresh file-backed ``Store("reflex.db")``.
@@ -23,9 +24,11 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from reflex.adapters.rules import RulesBackend
-from reflex.api.runner import run_decision
 from reflex.core.backend import Backend
+from reflex.core.cascade import Cascade
+from reflex.core.policy import Policy
 from reflex.core.spec import DecisionSpec
+from reflex.observability import AuditLog, audit_records
 
 
 def _load_json(path: str) -> Any:
@@ -43,7 +46,14 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         rules = rules_doc["rules"] if isinstance(rules_doc, dict) else rules_doc
         backend = RulesBackend(rules)
         backends[backend.tier] = backend
-    record = run_decision(spec, backends, state)
+    policy = None
+    if args.policy:
+        policy = Policy.model_validate(_load_json(args.policy))
+    audit_log = AuditLog()
+    record = Cascade(spec, policy, backends, audit_log=audit_log).evaluate(state)
+    violations = audit_records([record], {spec.id: spec})
+    for violation in violations:
+        print(f"audit violation: {violation}", file=sys.stderr)
     print(json.dumps(record.model_dump(mode="json")))
     return 0
 
@@ -78,6 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_eval.add_argument("--spec", required=True, help="path to a DecisionSpec JSON file")
     p_eval.add_argument("--state", required=True, help="path to a state JSON file")
     p_eval.add_argument("--rules", default=None, help="optional path to a rules JSON file")
+    p_eval.add_argument("--policy", default=None, help="optional path to a Policy JSON file")
     p_eval.set_defaults(func=_cmd_evaluate)
 
     p_demo = sub.add_parser("demo", help="run the job-watcher MVP end to end")

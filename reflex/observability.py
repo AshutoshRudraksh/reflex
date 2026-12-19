@@ -24,10 +24,27 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from reflex.core.records import DecisionRecord, Outcome, TierAttempt
-from reflex.core.spec import Action, DecisionSpec
+from reflex.core.spec import Action, DecisionSpec, Fallback, Mode
 from reflex.core.validation import InvalidAnswer, validate_answer
 
 _EPS = 1e-9
+
+#: Named exception to audit invariant (c) — P2 fail-open semantics
+#: (design doc fallback rules): a fail_open spec whose tiers produced
+#: no valid answer yields action="allow" with accepted=False and
+#: answer=None. That record is the documented fail-open disposition,
+#: NOT an unauthorized allow, so invariant (c) does not fire for it.
+#: The exception is deliberately narrow: it requires the spec to be
+#: known, its fallback to be fail_open, and the record to carry no
+#: answer. Any other allow-without-acceptance is a violation.
+FAIL_OPEN_ALLOW_EXCEPTION = "fail-open-allow"
+
+#: Named exception to audit invariant (h) — PR2 hard-terminal
+#: semantics: a valid answer carrying metadata["hard"] is accepted as
+#: a terminal BLOCK by construction, regardless of policy, including
+#: with no policy at all. Such a record legitimately has
+#: policy_hash=None; the accepting attempt carries hard=True.
+HARD_TERMINAL_EXCEPTION = "hard-terminal-accept"
 
 
 def _answer_attempt(record: DecisionRecord) -> TierAttempt | None:
@@ -165,11 +182,16 @@ def audit_records(
     (b) every accepted record has a non-abstained, non-invalid attempt whose
         answer equals the record answer;
     (c) every record with action "allow" is accepted and its answer passes
-        validate_answer against its spec;
+        validate_answer against its spec — sole exception:
+        FAIL_OPEN_ALLOW_EXCEPTION (see the constant above);
     (d) record totals are complete: total_latency_ms >= max attempt latency
         and total_cost >= sum of attempt costs (within epsilon);
     (e) decision_ids are unique;
-    (f) every record has at least one attempt or an explicit abstain_reason.
+    (f) every record has at least one attempt or an explicit abstain_reason;
+    (g) v0.2 A2 (FR-5): a shadow-mode record never carries an action;
+    (h) v0.2 A2: an accepted record carries a policy identity
+        (policy_hash), unless the accepting attempt was a hard terminal
+        answer — HARD_TERMINAL_EXCEPTION (see the constant above).
     """
     violations: list[str] = []
 
@@ -199,10 +221,18 @@ def audit_records(
 
         if r.action == Action.ALLOW:
             if not r.accepted:
-                violations.append(
-                    f"record {r.decision_id}: action is 'allow' but the "
-                    f"record is not accepted"
+                fail_open_exception = (
+                    r.answer is None
+                    and spec is not None
+                    and spec.fallback is Fallback.FAIL_OPEN
                 )
+                if not fail_open_exception:
+                    violations.append(
+                        f"record {r.decision_id}: action is 'allow' but the "
+                        f"record is not accepted (and the "
+                        f"{FAIL_OPEN_ALLOW_EXCEPTION} exception does not "
+                        f"apply)"
+                    )
             elif spec is not None:
                 try:
                     validate_answer(spec, r.answer)
@@ -211,6 +241,24 @@ def audit_records(
                         f"record {r.decision_id}: action is 'allow' but "
                         f"answer fails validation: {exc}"
                     )
+
+        if r.mode is Mode.SHADOW and r.action is not None:
+            violations.append(
+                f"record {r.decision_id}: shadow-mode record carries "
+                f"action {r.action.value!r}; shadow never acts (FR-5)"
+            )
+
+        if (
+            r.accepted
+            and r.policy_hash is None
+            and not any(a.hard for a in r.attempts)
+        ):
+            violations.append(
+                f"record {r.decision_id}: accepted but policy_hash is "
+                f"None and no attempt is a hard terminal answer "
+                f"(acceptance without policy identity; exception: "
+                f"{HARD_TERMINAL_EXCEPTION})"
+            )
 
         if r.attempts:
             max_latency = max(a.latency_ms for a in r.attempts)
@@ -242,10 +290,17 @@ class AuditLog:
     Each line carries only {decision_id, spec_id, action, accepted,
     tier_of_answer, timestamp}. Raw state and answers are never written
     (telemetry boundary, design doc S5).
+
+    v0.2 A2: ``path`` may be None, giving an in-memory log (the lines
+    accumulate in ``entries`` and nothing is written to disk) — the
+    mode the API service and the CLI use when they wire one AuditLog
+    into their production cascades. With a path, behavior is exactly
+    the v0.1 file writer, and lines accumulate in ``entries`` too.
     """
 
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = Path(path) if path is not None else None
+        self.entries: list[dict[str, Any]] = []
 
     def emit(self, record: DecisionRecord) -> None:
         attempt = _answer_attempt(record)
@@ -257,6 +312,9 @@ class AuditLog:
             "tier_of_answer": attempt.tier if attempt is not None else None,
             "timestamp": record.timestamp,
         }
+        self.entries.append(line)
+        if self.path is None:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(line, sort_keys=True) + "\n")

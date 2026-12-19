@@ -87,14 +87,21 @@ def test_rules_first_cheapest_stop():
 
 
 def test_first_valid_stops_even_when_policy_rejects():
+    # REWRITTEN in v0.2 (PR11, A2): the v0.1 body asserted that a policy
+    # rejection stops the cascade at the first valid answer ("no
+    # escalation"). That stop-at-first-valid rule is the defect A2
+    # removes (research lane 4): a valid-but-rejected answer now
+    # escalates. The replacement assertions pin the new semantics on
+    # the same fixture.
     spec = score_spec()
     t1 = FakeBackend("t1", result(answer=0.4, score=0.4))
     t2 = FakeBackend("t2", result(answer=0.99, score=0.99))
     pol = Policy(id="p", version="1", spec_id="s", accept_min_score=0.8)
     rec = Cascade(spec, pol, {"t1": t1, "t2": t2}).evaluate({})
-    assert rec.accepted is False
-    assert rec.answer == 0.4  # proposed answer recorded, no escalation
-    assert t2.calls == []
+    assert t2.calls != []  # rejection escalated to the next tier
+    assert rec.attempts[0].rejected is True
+    assert rec.answer == 0.99  # the later, accepted answer wins
+    assert rec.accepted is True
 
 
 # --- escalation ----------------------------------------------------------------

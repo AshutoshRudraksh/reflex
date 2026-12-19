@@ -41,14 +41,39 @@ def featurize(state: dict[str, Any]) -> set[str]:
     return tokens
 
 
+def _canonical(value: Any) -> Any:
+    """Canonical form for example identity: exact and type-aware.
+
+    Numbers unify the way Python equality unifies them (as dict
+    values, 1 == 1.0 == True), strings keep their case, and nested
+    structures are preserved. Identity must NOT inherit featurize's
+    lossy feature extraction (lowercasing, dropped dict-valued
+    fields): the PR10 adversarial pass showed the featurized identity
+    both split equal examples (1 vs 1.0 vs True) and merged distinct
+    ones (states differing only in a dict payload or in case).
+    """
+    if isinstance(value, bool):
+        return float(int(value))
+    if isinstance(value, int):
+        return float(value) if abs(value) < 2**53 else value
+    if isinstance(value, float):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _canonical(value[k]) for k in sorted(value, key=str)}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    return value
+
+
 def example_hash(state: dict[str, Any], label: bool) -> str:
     """Canonical per-example hash, shared by training and certification.
 
-    Two examples are the same example iff their featurized state and
-    label agree; this is the identity the promotion gate uses to detect
-    certification-on-training leakage (v0.2, Grok gate catch A1.3).
+    Two examples are the same example iff their canonicalized state
+    and label agree; this is the identity the promotion gate uses to
+    detect certification-on-training leakage (v0.2, Grok gate catch
+    A1.3; identity hardened after the PR10 adversarial pass).
     """
-    return content_hash([sorted(featurize(state)), label])
+    return content_hash({"state": _canonical(state), "label": _canonical(label)})
 
 
 class LocalHead(BaseModel):
@@ -65,6 +90,12 @@ class LocalHead(BaseModel):
     # (not via train_head); the gate treats that as unverifiable and
     # refuses to certify (see gate.py).
     training_hashes: list[str] = []
+    # Commitment over training_hashes, set by train_head: the gate
+    # recomputes it and refuses heads whose hash list does not match
+    # its own commitment (an inconsistent or edited list is
+    # unverifiable). A fully forged, self-consistent head remains
+    # outside the in-process trust boundary — see gate.py.
+    training_hash_commitment: str | None = None
 
     def score(self, state: dict[str, Any]) -> float:
         z = self.bias + sum(self.weights.get(t, 0.0) for t in featurize(state))
@@ -97,9 +128,11 @@ def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.
         weights[t] = math.log(p / q)
     bias = math.log((n_pos + 1) / (n_neg + 1))
     fit_hash = content_hash(sorted((sorted(featurize(s)), y) for s, y in examples))
+    hashes = sorted({example_hash(s, y) for s, y in examples})
     return LocalHead(version=version, weights=weights, bias=bias,
                      trained_on=len(examples), fit_set_hash=fit_hash,
-                     training_hashes=sorted({example_hash(s, y) for s, y in examples}))
+                     training_hashes=hashes,
+                     training_hash_commitment=content_hash(hashes))
 
 
 class LocalHeadBackend:

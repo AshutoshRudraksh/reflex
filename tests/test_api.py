@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from reflex.adapters.rules import RulesBackend
 from reflex.api.app import create_app
+from reflex.core.policy import Policy
 from reflex.core.spec import DecisionSpec
 from reflex.storage import Store
 
@@ -23,7 +24,15 @@ def client_and_store():
     store = Store(":memory:")
     app = create_app(store)
     spec = bool_spec()
-    app.state.register_decision(spec, {"rules": RulesBackend(RULES)})
+    # v0.2 A2: the API now runs the production Cascade, which never
+    # accepts without a policy (the deleted api/runner mirror accepted
+    # unconditionally). The fixture registers the accepting policy the
+    # old mirror implied; assertions below are unchanged.
+    policy = Policy(
+        id="gate-policy", version="1", spec_id="gate.check",
+        accept_answers=[True],
+    )
+    app.state.register_decision(spec, {"rules": RulesBackend(RULES)}, policy)
     return TestClient(app), store
 
 
@@ -85,6 +94,9 @@ def test_outcome_post_and_metrics(client_and_store):
         "accepted": 1,
         "coverage": 1.0,
         "outcomes_attached": 1,
+        # v0.2 A2: /v1/metrics now surfaces the PR4 audit (Grok catch
+        # A2.2). The one record produced is audit-clean.
+        "audit": {"records_audited": 1, "violations": []},
     }
 
 
