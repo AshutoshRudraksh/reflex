@@ -7,8 +7,20 @@ contains no real person's data.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+_TOKEN_RUN = re.compile(r"[^\W_]+")
+
+
+def _lead_token(phrase: Any) -> str:
+    """First normalized word token of a phrase ("Data-Engineer" ->
+    "data"). Tokenized with the same rule the scorer's normalize()
+    uses — a whitespace split left hyphenated phrases as one
+    unmatchable token (PR12 adversarial F4)."""
+    tokens = _TOKEN_RUN.findall(str(phrase).lower())
+    return tokens[0] if tokens else ""
 
 from reflex.core.spec import (
     ConsequenceClass,
@@ -84,14 +96,14 @@ def build_rules(profile: dict[str, Any]) -> list[dict[str, Any]]:
         # skills signal separates the two grounded cases. See
         # PR12.md.)
         lead_tokens = sorted(
-            {p.strip().lower().split()[0] for p in profile["excluded_families"] if p.split()}
+            {t for t in (_lead_token(p) for p in profile["excluded_families"]) if t}
         )
         for token in lead_tokens:
             rules.append(
                 {
                     "name": f"excluded-skill-{token}",
                     "field": "skills",
-                    "op": "contains",
+                    "op": "contains_token",
                     "value": token,
                     "answer": 0.0,
                     "hard": True,
