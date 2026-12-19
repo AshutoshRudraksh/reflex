@@ -33,7 +33,7 @@ from reflex.core.backend import Backend
 from reflex.core.cascade import Cascade
 from reflex.core.policy import Policy
 from reflex.core.records import TierAttempt
-from reflex.core.spec import Action, DecisionSpec
+from reflex.core.spec import Action, DecisionSpec, DecisionType
 
 DEADLINE_MS = 1000
 
@@ -60,17 +60,54 @@ def run_case(
     ``accept_min_score`` for score specs, ``accept_answers`` for
     choice/boolean specs; a spec with no accept entry accepts nothing.
     """
-    cfg = accept_config.get(spec.id, {})
-    policy = Policy(
-        id="eval-reference",
-        version="1",
-        spec_id=spec.id,
-        accept_answers=cfg.get("accept_answers"),
-        accept_min_score=cfg.get("accept_min_score"),
-        support=0,
-        min_support_met=False,
-        fit_set_hash="eval-reference",
-    )
+    cfg = accept_config.get(spec.id) or {}
+    # The acceptance key must match the spec type: accept_min_score
+    # for score specs, accept_answers for choice/boolean specs —
+    # production Policy acceptance is type-branched, so a mismatched
+    # key cannot be honored and must never silently degrade to
+    # accept-all (Policy's None fields mean accept-all). When both
+    # keys are present the type-matching key wins; the v0.1 reference
+    # instead checked accept_min_score first on every spec type —
+    # a divergence on a config shape the frozen suite never carries
+    # (verified: evals/accept.json has exactly one key per spec).
+    if spec.type == DecisionType.SCORE and "accept_min_score" in cfg:
+        policy = Policy(
+            id="eval-reference",
+            version="1",
+            spec_id=spec.id,
+            accept_min_score=cfg["accept_min_score"],
+            support=0,
+            min_support_met=False,
+            fit_set_hash="eval-reference",
+        )
+    elif spec.type != DecisionType.SCORE and "accept_answers" in cfg:
+        policy = Policy(
+            id="eval-reference",
+            version="1",
+            spec_id=spec.id,
+            accept_answers=cfg["accept_answers"],
+            support=0,
+            min_support_met=False,
+            fit_set_hash="eval-reference",
+        )
+    else:
+        # No acceptance rule declared for this spec (missing entry,
+        # empty config, or unrecognized keys): the reference accepts
+        # NOTHING. Policy's None fields mean accept-all, so rejection
+        # is encoded explicitly — the same encoding fit.py uses
+        # (accept_answers=[] / accept_min_score=2.0). Building a
+        # None/None policy here silently accepted everything (PR11
+        # adversarial finding).
+        policy = Policy(
+            id="eval-reference",
+            version="1",
+            spec_id=spec.id,
+            accept_answers=[],
+            accept_min_score=2.0,
+            support=0,
+            min_support_met=False,
+            fit_set_hash="eval-reference",
+        )
     record = Cascade(spec, policy, backends, deadline_ms=DEADLINE_MS).evaluate(state)
     return RunnerResult(
         answer=record.answer,

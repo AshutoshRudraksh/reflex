@@ -71,7 +71,12 @@ class Cascade:
         # not re-emitted). This is the single audit wiring for every
         # entry point that composes through Cascade.
         self.audit_log = audit_log
-        self._by_idempotency_key: dict[str, DecisionRecord] = {}
+        # (idempotency_key, tenant) -> record. A hit is served only
+        # when the state also matches: the same key replayed with a
+        # different state or by a different tenant is a conflict, not
+        # a replay, and must never serve the first caller's record
+        # (PR11 adversarial finding).
+        self._by_idempotency_key: dict[tuple[str, str], DecisionRecord] = {}
 
     def evaluate(
         self,
@@ -80,8 +85,10 @@ class Cascade:
         decision_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> DecisionRecord:
-        if idempotency_key is not None and idempotency_key in self._by_idempotency_key:
-            return self._by_idempotency_key[idempotency_key]
+        if idempotency_key is not None:
+            cached = self._by_idempotency_key.get((idempotency_key, tenant))
+            if cached is not None and cached.state_hash == content_hash(state):
+                return cached
 
         spec = self.spec
         attempts: list[TierAttempt] = []
@@ -288,7 +295,7 @@ class Cascade:
         )
 
         if idempotency_key is not None:
-            self._by_idempotency_key[idempotency_key] = record
+            self._by_idempotency_key[(idempotency_key, tenant)] = record
         if self.audit_log is not None:
             self.audit_log.emit(record)
         return record

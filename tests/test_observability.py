@@ -343,14 +343,15 @@ def well_formed_records(draw) -> list[DecisionRecord]:
             action = draw(st.sampled_from([Action.ALLOW, Action.ASK, Action.BLOCK]))
         else:
             answer = draw(st.one_of(st.none(), st.just(attempts[0].answer)))
-            # v0.2 A2 invariant (i): a non-accepted record carrying an
-            # answer never carries BLOCK (production blocks are hard
-            # terminals — accepted — or answerless fallbacks), so the
-            # generator's well-formed space no longer pairs them.
+            # v0.2 A2 invariant (i), tightened by the PR11 adversarial
+            # pass: a non-accepted record carrying an answer never
+            # carries BLOCK, and an answerless one carries only the
+            # spec's own fallback action (this fixture spec defers ->
+            # ASK; a policy-less BLOCK belongs to a fail_closed spec).
             if answer is not None:
                 action = draw(st.sampled_from([None, Action.ASK]))
             else:
-                action = draw(st.sampled_from([None, Action.ASK, Action.BLOCK]))
+                action = draw(st.sampled_from([None, Action.ASK]))
         records.append(
             make_record(
                 decision_id=f"d{i}",
@@ -513,13 +514,17 @@ def test_audit_i_policy_less_dispositions_are_clean():
         policy_hash=None,
     )
     assert audit_records([proposal], SPECS) == []
-    # ... and its answerless fallback record.
+    # ... and its answerless fallback record — under THIS spec
+    # (fallback=defer) the disposition is ASK. (The BLOCK variant
+    # belongs to a fail_closed spec; the PR11 adversarial pass showed
+    # an answerless BLOCK under a defer spec is a forgery shape, and
+    # tests/test_pr11_adversarial_regressions.py pins both sides.)
     fallback = make_record(
         "d2",
         attempts=[make_attempt(abstained=True)],
         answer=None,
         accepted=False,
-        action=Action.BLOCK,
+        action=Action.ASK,
         abstain_reason="all tiers abstained",
         policy_hash=None,
     )
