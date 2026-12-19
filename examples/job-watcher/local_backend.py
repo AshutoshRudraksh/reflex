@@ -42,12 +42,20 @@ from reflex.core.spec import DecisionSpec
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from spec import load_profile  # noqa: E402  (sibling module; hyphenated dir is not a package)
 
-_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_TOKEN_RUN = re.compile(r"[^\W_]+")
 
 
 def normalize(text: Any) -> str:
-    """Lowercase; every run of non-alphanumerics becomes one space."""
-    return _NON_ALNUM.sub(" ", str(text).lower()).strip()
+    """Lowercase; tokens are runs of Unicode word characters
+    (letters/digits in any script), joined by single spaces. The
+    v0.2 first cut used an ASCII-only class, which split non-ASCII
+    words into fragments ("café" -> "caf", and a homoglyph "Stаff"
+    into "st ff") — the docstring said non-alphanumerics, and the
+    regex did not do that (PR12 adversarial F5). Deliberate
+    homoglyph substitution (a Cyrillic а inside "staff") still
+    defeats token equality; that is a stated limit, not handled
+    here."""
+    return " ".join(_TOKEN_RUN.findall(str(text).lower()))
 
 
 class LocalScorerBackend:
@@ -86,19 +94,57 @@ class LocalScorerBackend:
         if state.get("location") in profile["locations"]:
             score += 0.20
         skills = profile["skills"]
-        found = sum(1 for s in skills if normalize(s) in text_n)
+        # Skill credit is token-contiguous, not substring: a profile
+        # skill matches when its normalized token sequence appears as
+        # a contiguous run in the posting's tokens. Substring matching
+        # credited the single letter a skill like "C++" normalizes to
+        # ("c") inside unrelated words ("services") (PR12 adversarial
+        # F6).
+        text_tokens = text_n.split()
+
+        def _token_match(text_token: str, needle_token: str) -> bool:
+            # Exact, or the text token is the needle's trailing-s
+            # plural ("llms" evidences the skill "llm"; "services"
+            # does not evidence "c").
+            return text_token == needle_token or text_token == needle_token + "s"
+
+        def _skill_found(skill: Any) -> bool:
+            needle = normalize(skill).split()
+            if not needle:
+                return False
+            n = len(needle)
+            return any(
+                all(
+                    _token_match(text_tokens[i + j], needle[j]) for j in range(n)
+                )
+                for i in range(len(text_tokens) - n + 1)
+            )
+
+        found = sum(1 for s in skills if _skill_found(s))
         if skills:
             score += 0.35 * (found / len(skills))
 
         # Level cap, on title tokens AFTER approved-family phrases are
         # stripped: "member of technical staff" must not read as a
         # Staff-level title; "staff software engineer" must.
-        stripped = title_n
-        for family in families_n:
-            stripped = stripped.replace(family, " ")
-        tokens = stripped.split()
-        if "staff" in tokens or "principal" in tokens:
-            score = min(score, 0.20)
+        # Exemption via the structured family field: when the posting
+        # declares its family as an approved phrase that itself
+        # carries the cap token ("member of technical staff"), the
+        # title's wording — including rewordings like "Member of the
+        # Technical Staff" that the verbatim strip cannot see — is
+        # presentation, not a level signal (PR12 adversarial F7).
+        cap_exempt = any(
+            family_field == family
+            and ("staff" in family.split() or "principal" in family.split())
+            for family in families_n
+        )
+        if not cap_exempt:
+            stripped = title_n
+            for family in families_n:
+                stripped = stripped.replace(family, " ")
+            tokens = stripped.split()
+            if "staff" in tokens or "principal" in tokens:
+                score = min(score, 0.20)
 
         answer = round(score, 6)
         return BackendResult(
