@@ -67,7 +67,7 @@ def create_app(
 ) -> FastAPI:
     if max_idempotency_keys is not None and max_idempotency_keys < 0:
         raise ValueError("max_idempotency_keys must be >= 0")
-    app = FastAPI(title="Reflex", version="0.1.0")
+    app = FastAPI(title="Reflex", version="0.2.0")
     app.state.store = store
     # spec_id -> (DecisionSpec, {tier: Backend})
     registry: dict[str, tuple[DecisionSpec, dict[str, Backend]]] = {}
