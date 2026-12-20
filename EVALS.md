@@ -1,4 +1,4 @@
-# Evals — Reflex v0.1
+# Evals — Reflex v0.2
 
 Built in the Pyx discipline: a frozen golden set, the protocol hashed
 **before** the counted run, repeated runs over single reads, and the
@@ -47,9 +47,11 @@ benchmark checklist applied to every headline number.
 ## Job-watcher outcome eval (PR6, separate from the frozen suite)
 
 On the demo's own labeled outcomes (21 of 24 postings labeled), the
-keyword local scorer at threshold 0.6 reaches coverage 0.5714 at
-selective risk 0.1667 against the spec's 0.10 risk target — a miss,
-reported as-is in PR-INDEX.md. This is the honest baseline the
+current `main` (post-A3) local scorer at threshold 0.6 accepts 13 of 21
+labeled postings (**coverage 0.6190, selective risk 0.1538**; historical
+v0.1 pre-A3 baseline was 12 of 21, coverage 0.5714, selective risk
+0.1667) against the spec's 0.10 risk target — a miss, reported as-is in
+PR-INDEX.md. This is the honest baseline the
 calibration and compiler PRs are measured against: PR5's fitter would
 refuse a guarantee at that threshold, and PR5b's compiled head
 separates this labeled set perfectly in-sample (agreement 1.0 on its

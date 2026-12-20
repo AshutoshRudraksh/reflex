@@ -1,6 +1,8 @@
 """SQLite storage for specs, policies, records, and outcomes (design doc S5).
 
-Append-only / immutable by construction:
+Append-only / immutable at the ``Store`` API boundary (no update or delete
+methods are exposed; enforced by ``Store`` and unique constraints rather than
+SQLite triggers against direct DB-file writes):
 
 - A spec (or policy) is identified by ``(id, version)``. Re-registering the
   same id+version with identical content is a no-op; re-registering it with

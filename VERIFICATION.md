@@ -1,4 +1,4 @@
-# Verification — Reflex v0.1
+# Verification — Reflex v0.2
 
 Verification spend order (PStack): empirical runs against the real
 artifact first, formal verification where a property can be stated,
@@ -8,9 +8,9 @@ review last. Every claim below names its run.
 
 | Run | Command | Result |
 |-----|---------|--------|
-| Full test suite on `main` | `pytest tests/ -q` | **102 passed**, 1 cosmetic warning |
+| Full test suite on `main` (`ad8360e`) | `pytest tests/ -q` | **188 passed, 6 skipped** (194 collected; 6 require off-repo real-world run artifacts), 2 warnings |
 | Eval suite (counted run) | `python evals/run_evals.py` | 44/44 scenarios, 3 runs identical |
-| Job-watcher end to end | `reflex demo` | 24 decisions, coverage 0.5714, selective risk 0.1667 (target 0.10 — missed, reported) |
+| Job-watcher end to end | `reflex demo` | 24 decisions, 21 labeled, 13 accepted @0.6, **coverage 0.6190, selective risk 0.1538**, 0 audit violations (target 0.10 — missed, reported) |
 | Live API smoke | uvicorn + curl evaluate/metrics | Record persisted; metrics read back from SQLite |
 | TypeScript contracts | `tsc --noEmit -p ts/tsconfig.json` | Clean, exit 0 |
 
@@ -50,11 +50,12 @@ A head trained on the job-watcher labeled set passes the promotion
 gate; a head trained on two examples does not. Training is
 deterministic (identical content hash across runs). **Result: holds.**
 
-**P6 — Cascade/reference agreement (PR8, exhaustive over the frozen
-suite).** The production cascade reproduces the expected action on all
-30 scenarios of the specs whose accept semantics align
-(job.relevance, spend.approval). access.review is excluded by a
-documented semantic difference (see PR8), not by a failure.
+**P6 — Cascade/reference agreement (PR8; superseded by P13 in v0.2 PR11).**
+In v0.1 (PR8), the production cascade reproduced the expected action on
+30/44 scenarios (`access.review` was excluded by a documented semantic
+difference). In v0.2 (PR11, see **P13** below), the eval runner was
+unified onto the production `Cascade`, giving **44/44 agreement** across
+all three specs including `access.review`.
 
 ## 3. Calibration evidence — CORRECTED in v0.2 (PR10)
 
