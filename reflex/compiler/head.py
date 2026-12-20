@@ -21,6 +21,7 @@ from reflex.core.hashing import content_hash
 from reflex.core.spec import DecisionSpec
 
 _WORD = re.compile(r"[a-z0-9]+")
+# Assumes frozen LocalHead inner containers (e.g. weights, training_hashes) are not mutated in place.
 _HEAD_HASH_CACHE: dict[int, str] = {}
 
 

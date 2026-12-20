@@ -146,7 +146,7 @@ def clopper_pearson_upper(errors: int, n: int, confidence: float) -> float:
     if not 0.0 < confidence < 1.0:
         raise ValueError("confidence must lie in (0, 1)")
     if errors == 0:
-        return 1.0 - (1.0 - confidence) ** (1.0 / n)
+        return -math.expm1(math.log1p(-confidence) / n)
     lo, hi = errors / n, 1.0
     for _ in range(80):
         mid = 0.5 * (lo + hi)

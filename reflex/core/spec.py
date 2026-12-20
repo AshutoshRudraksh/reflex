@@ -48,6 +48,7 @@ class Action(str, Enum):
     BLOCK = "block"
 
 
+# Assumes frozen DecisionSpec inner containers (e.g. field_permissions) are not mutated in place.
 _SPEC_HASH_CACHE: dict[int, str] = {}
 _SPEC_PERM_CACHE: dict[int, dict[str, frozenset[str]]] = {}
 

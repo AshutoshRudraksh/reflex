@@ -27,6 +27,7 @@ from reflex.core.hashing import content_hash
 from reflex.core.spec import Action, ConsequenceClass, DecisionSpec, DecisionType
 
 
+# Assumes frozen Policy inner containers (e.g. accept_answers) are not mutated in place.
 _POLICY_HASH_CACHE: dict[int, str] = {}
 
 
