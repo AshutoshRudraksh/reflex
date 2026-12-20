@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from reflex.core.hashing import content_hash
 from reflex.core.spec import Action, ConsequenceClass, DecisionSpec, DecisionType
@@ -46,8 +46,22 @@ class Policy(BaseModel):
     risk_confidence: float | None = None
     risk_bound: float | None = None
 
+    _content_hash_cache: str | None = PrivateAttr(default=None)
+
     def content_hash(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        cached = self._content_hash_cache
+        if cached is None:
+            cached = content_hash(self.model_dump(mode="json"))
+            self._content_hash_cache = cached
+        return cached
+
+    def model_copy(
+        self, *, update: dict[str, Any] | None = None, deep: bool = False
+    ) -> "Policy":
+        copied = super().model_copy(update=update, deep=deep)
+        if update:
+            copied._content_hash_cache = None
+        return copied
 
     def accepts(self, spec: DecisionSpec, answer: Any, score: float | None) -> bool:
         """Return True iff this policy accepts ``answer`` for ``spec``.

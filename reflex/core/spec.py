@@ -11,7 +11,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from reflex.core.hashing import content_hash
 
@@ -86,12 +86,32 @@ class DecisionSpec(BaseModel):
             raise ValueError("spec tiers must not contain duplicates")
         return self
 
+    _content_hash_cache: str | None = PrivateAttr(default=None)
+    _field_perm_sets: dict[str, frozenset[str]] | None = PrivateAttr(default=None)
+
     def content_hash(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        cached = self._content_hash_cache
+        if cached is None:
+            cached = content_hash(self.model_dump(mode="json"))
+            self._content_hash_cache = cached
+        return cached
+
+    def model_copy(
+        self, *, update: dict[str, Any] | None = None, deep: bool = False
+    ) -> "DecisionSpec":
+        copied = super().model_copy(update=update, deep=deep)
+        if update:
+            copied._content_hash_cache = None
+            copied._field_perm_sets = None
+        return copied
 
     def project_state(self, tier: str, state: dict[str, Any]) -> dict[str, Any]:
         """Minimize state for a tier per the spec's field permissions (S6)."""
-        allowed = self.field_permissions.get(tier)
+        perm_sets = self._field_perm_sets
+        if perm_sets is None:
+            perm_sets = {t: frozenset(fs) for t, fs in self.field_permissions.items()}
+            self._field_perm_sets = perm_sets
+        allowed = perm_sets.get(tier)
         if allowed is None:
             return dict(state)
         return {k: v for k, v in state.items() if k in allowed}
