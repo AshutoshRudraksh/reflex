@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 import weakref
+from collections import deque
 from enum import Enum
 from pathlib import Path
 from typing import Any, TextIO
@@ -403,9 +404,16 @@ class AuditLog:
     the v0.1 file writer, and lines accumulate in ``entries`` too.
     """
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(
+        self, path: str | Path | None = None, max_entries: int | None = None
+    ) -> None:
+        if max_entries is not None and max_entries < 0:
+            raise ValueError("max_entries must be >= 0")
         self.path = Path(path) if path is not None else None
-        self.entries: list[dict[str, Any]] = []
+        self.max_entries = max_entries
+        self.entries: list[dict[str, Any]] | deque[dict[str, Any]] = (
+            deque(maxlen=max_entries) if max_entries is not None else []
+        )
         self._fh: TextIO | None = None
         self._finalizer: weakref.finalize | None = None
 
