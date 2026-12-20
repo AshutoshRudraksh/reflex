@@ -164,7 +164,7 @@ def create_app(store: Store) -> FastAPI:
         records = store.list_records(spec_id)
         decisions = len(records)
         accepted = sum(1 for r in records if r.accepted)
-        outcomes_attached = sum(len(store.outcomes_for(r.decision_id)) for r in records)
+        outcomes_attached = store.count_outcomes_for_spec(spec_id)
         # PR4 audit, surfaced (v0.2 A2 / Grok catch A2.2): the persisted
         # records for this spec, checked against the audit invariants.
         violations = audit_records(records, {spec_id: spec})
@@ -184,12 +184,9 @@ def create_app(store: Store) -> FastAPI:
     def replay(body: ReplayRequest) -> list[dict[str, Any]]:
         _known_spec(body.spec_id)
         cascade = _cascade_for(body.spec_id)
-        out: list[dict[str, Any]] = []
-        for state in body.states:
-            record = cascade.evaluate(state)
-            store.save_record(record)
-            out.append(record.model_dump(mode="json"))
-        return out
+        records = [cascade.evaluate(state) for state in body.states]
+        store.save_records(records)
+        return [r.model_dump(mode="json") for r in records]
 
     return app
 
