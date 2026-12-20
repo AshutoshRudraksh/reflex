@@ -13,14 +13,16 @@ durable asset, and no hosted backend is required for correctness.
 - **Typed decisions.** Declare a Choice, Score, or Boolean question once,
   with a state schema, a risk target, and a fallback. Free-form prompting
   disappears from the decision boundary.
-- **Tiered cascade.** Rules decide first when they can do so safely; local
-  models, System One APIs, frontier LLMs, and humans take the cases the
-  cheaper tiers must abstain on.
+- **Tiered cascade.** Rules (`RulesBackend`) and local heads
+  (`LocalHeadBackend`) are shipped today; hosted System One APIs, frontier
+  LLMs, and human-escalation backends plug into the same `Backend` contract
+  as they land (roadmap, not yet implemented in this repo).
 - **Risk before confidence.** Calibration maps raw scores into an action
   policy fitted to a declared selective-error budget. New decisions start
   in shadow mode and earn automation only after minimum labeled support.
 - **Auditable by construction.** Every decision records its spec hash,
-  policy hash, tier attempts, timings, cost estimate, and eventual outcome.
+  its policy hash when a policy was active (`null` when evaluated without a
+  policy), tier attempts, timings, cost estimate, and eventual outcome.
 - **Local is a destination.** Stable, high-volume decisions can be compiled
   into a local model and rolled back immutably if drift appears.
 
@@ -45,11 +47,14 @@ examples/job-watcher/  the first vertical
 schemas/             versioned JSON Schemas for the public contracts
 ts/                  TypeScript mirrors of the contracts
 tests/               unit, contract, property, replay, adversarial
-docs/                concepts, ADRs, PR write-ups (docs/prs/)
+docs/                PR write-ups (docs/prs/)
 ```
 
 ## Status
 
-v0.1, built as a series of small feature PRs; see `PR-INDEX.md`,
-`VERIFICATION.md`, and `EVALS.md` at the repo root for what is proven and
-how. License: Apache-2.0.
+v0.2 (plus the PR #1 speed pass on `main`, which speeds up
+`LocalHeadBackend.decide()` roughly 18x on a realistic head), built as a
+series of small feature PRs; see `PR-INDEX.md`, `VERIFICATION.md`, and
+`EVALS.md` at the repo root for what is proven and how. On a bare public
+clone of `main`, `pytest` collects 194 tests (**188 passed, 6 skipped**
+when off-repo real-world run artifacts are absent). License: Apache-2.0.

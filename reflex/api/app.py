@@ -60,7 +60,7 @@ class ReplayRequest(BaseModel):
 
 
 def create_app(store: Store) -> FastAPI:
-    app = FastAPI(title="Reflex", version="0.1.0")
+    app = FastAPI(title="Reflex", version="0.2.0")
     app.state.store = store
     # spec_id -> (DecisionSpec, {tier: Backend})
     registry: dict[str, tuple[DecisionSpec, dict[str, Backend]]] = {}

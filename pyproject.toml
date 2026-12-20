@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reflex-runtime"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reflex: a backend-agnostic decision runtime for AI agents. Turn a repeated question into a typed contract; route it through rules, local models, hosted System One backends, or a frontier model; learn from outcomes."
 readme = "README.md"
 license = { text = "Apache-2.0" }
