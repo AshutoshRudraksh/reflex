@@ -56,5 +56,5 @@ v0.2 (plus the PR #1 speed pass on `main`, which speeds up
 `LocalHeadBackend.decide()` roughly 18x on a realistic head), built as a
 series of small feature PRs; see `PR-INDEX.md`, `VERIFICATION.md`, and
 `EVALS.md` at the repo root for what is proven and how. On a bare public
-clone of `main`, `pytest` collects 194 tests (**188 passed, 6 skipped**
+clone of `main`, `pytest` collects 204 tests (**198 passed, 6 skipped**
 when off-repo real-world run artifacts are absent). License: Apache-2.0.

@@ -39,6 +39,9 @@ the implementation against an independent encoding of it):
 
 from __future__ import annotations
 
+from collections import OrderedDict
+import math
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -61,7 +64,10 @@ class Cascade:
         backends: dict[str, Backend],
         deadline_ms: int = 2000,
         audit_log: Any | None = None,
+        max_idempotency_keys: int | None = None,
     ):
+        if max_idempotency_keys is not None and max_idempotency_keys < 0:
+            raise ValueError("max_idempotency_keys must be >= 0")
         self.spec = spec
         self.policy = policy
         self.backends = dict(backends)
@@ -71,12 +77,13 @@ class Cascade:
         # not re-emitted). This is the single audit wiring for every
         # entry point that composes through Cascade.
         self.audit_log = audit_log
+        self.max_idempotency_keys = max_idempotency_keys
         # (idempotency_key, tenant) -> record. A hit is served only
         # when the state also matches: the same key replayed with a
         # different state or by a different tenant is a conflict, not
         # a replay, and must never serve the first caller's record
         # (PR11 adversarial finding).
-        self._by_idempotency_key: dict[tuple[str, str], DecisionRecord] = {}
+        self._by_idempotency_key: OrderedDict[tuple[str, str], DecisionRecord] = OrderedDict()
 
     def evaluate(
         self,
@@ -87,10 +94,12 @@ class Cascade:
     ) -> DecisionRecord:
         state_hash: str | None = None
         if idempotency_key is not None:
-            cached = self._by_idempotency_key.get((idempotency_key, tenant))
+            key = (idempotency_key, tenant)
+            cached = self._by_idempotency_key.get(key)
             if cached is not None:
                 state_hash = content_hash(state)
                 if cached.state_hash == state_hash:
+                    self._by_idempotency_key.move_to_end(key)
                     return cached
 
         spec = self.spec
@@ -104,15 +113,41 @@ class Cascade:
         found_valid = False
         terminal = False
 
+        eval_start = time.perf_counter()
         for tier in spec.tiers:
             backend = self.backends.get(tier)
             if backend is None:
                 continue  # missing backend: skip, no attempt recorded
 
+            elapsed_ms = (time.perf_counter() - eval_start) * 1000.0
+            remaining_f = self.deadline_ms - elapsed_ms
+            if self.deadline_ms > 0 and remaining_f <= 0.0:
+                attempts.append(
+                    TierAttempt(
+                        attempt_id=str(uuid.uuid4()),
+                        tier=tier,
+                        backend_name=getattr(backend, "name", tier),
+                        backend_version=getattr(backend, "version", "unknown"),
+                        answer=None,
+                        score=None,
+                        abstained=True,
+                        abstain_reason="deadline_exceeded",
+                        latency_ms=0.0,
+                        cost_estimate=0.0,
+                    )
+                )
+                abstain_reason = "deadline_exceeded"
+                break
+            remaining_ms = (
+                max(1, math.ceil(remaining_f))
+                if self.deadline_ms > 0
+                else self.deadline_ms
+            )
+
             projected = spec.project_state(tier, state)
             feature_fields.update(projected.keys())
 
-            result = backend.decide(spec, projected, self.deadline_ms)
+            result = backend.decide(spec, projected, remaining_ms)
 
             if result.abstained:
                 attempts.append(
@@ -297,8 +332,13 @@ class Cascade:
             total_cost=sum(a.cost_estimate for a in attempts),
         )
 
-        if idempotency_key is not None:
-            self._by_idempotency_key[(idempotency_key, tenant)] = record
+        if idempotency_key is not None and self.max_idempotency_keys != 0:
+            key = (idempotency_key, tenant)
+            self._by_idempotency_key[key] = record
+            self._by_idempotency_key.move_to_end(key)
+            if self.max_idempotency_keys is not None:
+                while len(self._by_idempotency_key) > self.max_idempotency_keys:
+                    self._by_idempotency_key.popitem(last=False)
         if self.audit_log is not None:
             self.audit_log.emit(record)
         return record

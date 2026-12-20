@@ -25,14 +25,76 @@ _WORD = re.compile(r"[a-z0-9]+")
 _HEAD_HASH_CACHE: dict[int, str] = {}
 
 
+def _numeric_bucket(value: int | float) -> str:
+    """Coarse log-scale bucket so continuous numeric features generalize."""
+    if math.isnan(value) or math.isinf(value):
+        return "nonfinite"
+    if value == 0:
+        return "0"
+    sign = "pos" if value > 0 else "neg"
+    # Half-decade log10 buckets (~3.16x width)
+    bucket = math.floor(2.0 * math.log10(abs(float(value))))
+    return f"{sign}:{bucket}"
+
+
+def _sigmoid(z: float) -> float:
+    if z >= 0.0:
+        if z > 500.0:
+            return 1.0
+        return 1.0 / (1.0 + math.exp(-z))
+    if z < -500.0:
+        return 0.0
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def _fit_temperature(loo_logits: list[float], labels: list[bool]) -> float:
+    """Deterministic golden-section search for T >= 1.0 minimizing LOO NLL."""
+    if not loo_logits:
+        return 1.0
+
+    def nll(log_t: float) -> float:
+        t = math.exp(log_t)
+        total = 0.0
+        for z, y in zip(loo_logits, labels):
+            s = z / t
+            # log(1 + exp(s)) - y*s, overflow-safe
+            if s > 0.0:
+                log1p_exp = s + math.log1p(math.exp(-s))
+            else:
+                log1p_exp = math.log1p(math.exp(s))
+            total += log1p_exp - (s if y else 0.0)
+        return total
+
+    lo, hi = 0.0, 3.0  # T in [1.0, ~20.09]
+    inv_phi = (math.sqrt(5.0) - 1.0) / 2.0
+    c = hi - inv_phi * (hi - lo)
+    d = lo + inv_phi * (hi - lo)
+    fc, fd = nll(c), nll(d)
+    for _ in range(40):
+        if fc < fd:
+            hi, d, fd = d, c, fc
+            c = hi - inv_phi * (hi - lo)
+            fc = nll(c)
+        else:
+            lo, c, fc = c, d, fd
+            d = lo + inv_phi * (hi - lo)
+            fd = nll(d)
+    best_log_t = 0.5 * (lo + hi)
+    if nll(0.0) <= nll(best_log_t):
+        return 1.0
+    return math.exp(best_log_t)
+
+
 def featurize(state: dict[str, Any]) -> set[str]:
-    """Tokens: 'field=value' for scalars, words for text fields."""
+    """Tokens: 'field=value' for scalars, log-scale buckets for numbers, words for text."""
     tokens: set[str] = set()
     for field, value in state.items():
         if isinstance(value, bool) or value is None:
             tokens.add(f"{field}={value}")
         elif isinstance(value, (int, float)):
             tokens.add(f"{field}={value}")
+            tokens.add(f"{field}:num={_numeric_bucket(value)}")
         elif isinstance(value, str):
             tokens.add(f"{field}={value.lower()}")
             for w in _WORD.findall(value.lower()):
@@ -85,6 +147,7 @@ class LocalHead(BaseModel):
     version: str = "1.0.0"
     weights: dict[str, float]
     bias: float
+    temperature: float = 1.0
     trained_on: int
     fit_set_hash: str
     # Per-example hashes of the training set, so the promotion gate can
@@ -101,8 +164,9 @@ class LocalHead(BaseModel):
     training_hash_commitment: str | None = None
 
     def score(self, state: dict[str, Any]) -> float:
-        z = self.bias + sum(self.weights.get(t, 0.0) for t in featurize(state))
-        return 1.0 / (1.0 + math.exp(-z))
+        t = self.temperature if self.temperature > 0.0 else 1.0
+        z = (self.bias + sum(self.weights.get(tok, 0.0) for tok in featurize(state))) / t
+        return _sigmoid(z)
 
     def content_hash(self) -> str:
         key = id(self)
@@ -114,18 +178,26 @@ class LocalHead(BaseModel):
         return cached
 
 
-def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.0") -> LocalHead:
-    """Fit token log-odds with Laplace smoothing. Deterministic."""
+def train_head(
+    examples: list[tuple[dict[str, Any], bool]],
+    version: str = "1.0.0",
+    *,
+    calibrate_temperature: bool = True,
+) -> LocalHead:
+    """Fit token log-odds with Laplace smoothing + LOO temperature scaling. Deterministic."""
     pos_counts: dict[str, int] = {}
     neg_counts: dict[str, int] = {}
     n_pos = n_neg = 0
+    featurized: list[tuple[set[str], bool]] = []
     for state, positive in examples:
+        toks = featurize(state)
+        featurized.append((toks, positive))
         counts = pos_counts if positive else neg_counts
         if positive:
             n_pos += 1
         else:
             n_neg += 1
-        for t in featurize(state):
+        for t in toks:
             counts[t] = counts.get(t, 0) + 1
     if n_pos == 0 or n_neg == 0:
         raise ValueError("training requires both positive and negative examples")
@@ -136,9 +208,30 @@ def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.
         q = (neg_counts.get(t, 0) + 1) / (n_neg + 2)
         weights[t] = math.log(p / q)
     bias = math.log((n_pos + 1) / (n_neg + 1))
-    fit_hash = content_hash(sorted((sorted(featurize(s)), y) for s, y in examples))
+
+    temperature = 1.0
+    if calibrate_temperature and n_pos >= 2 and n_neg >= 2:
+        loo_logits: list[float] = []
+        labels: list[bool] = []
+        for toks, y in featurized:
+            np_i = n_pos - (1 if y else 0)
+            nn_i = n_neg - (0 if y else 1)
+            z = math.log((np_i + 1) / (nn_i + 1))
+            for t in toks:
+                pc = pos_counts.get(t, 0) - (1 if y else 0)
+                nc = neg_counts.get(t, 0) - (0 if y else 1)
+                if pc > 0 or nc > 0:
+                    p_i = (pc + 1) / (np_i + 2)
+                    q_i = (nc + 1) / (nn_i + 2)
+                    z += math.log(p_i / q_i)
+            loo_logits.append(z)
+            labels.append(y)
+        temperature = _fit_temperature(loo_logits, labels)
+
+    fit_hash = content_hash(sorted((sorted(toks), y) for toks, y in featurized))
     hashes = sorted({example_hash(s, y) for s, y in examples})
     return LocalHead(version=version, weights=weights, bias=bias,
+                     temperature=temperature,
                      trained_on=len(examples), fit_set_hash=fit_hash,
                      training_hashes=hashes,
                      training_hash_commitment=content_hash(hashes))

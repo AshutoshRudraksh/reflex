@@ -59,18 +59,22 @@ class ReplayRequest(BaseModel):
     states: list[dict[str, Any]]
 
 
-def create_app(store: Store) -> FastAPI:
+def create_app(
+    store: Store,
+    *,
+    max_audit_entries: int | None = 10_000,
+    max_idempotency_keys: int | None = 10_000,
+) -> FastAPI:
+    if max_idempotency_keys is not None and max_idempotency_keys < 0:
+        raise ValueError("max_idempotency_keys must be >= 0")
     app = FastAPI(title="Reflex", version="0.2.0")
     app.state.store = store
     # spec_id -> (DecisionSpec, {tier: Backend})
     registry: dict[str, tuple[DecisionSpec, dict[str, Backend]]] = {}
     app.state.registry = registry
-    # (spec_id, idempotency_key) -> decision_id
-    idempotency: dict[tuple[str, str], str] = {}
-    app.state.idempotency = idempotency
     # v0.2 A2: one AuditLog for every cascade this app composes, and one
     # Cascade per registered spec — the single production path.
-    audit_log = AuditLog()
+    audit_log = AuditLog(max_entries=max_audit_entries)
     app.state.audit_log = audit_log
     cascades: dict[str, Cascade] = {}
     app.state.cascades = cascades
@@ -90,7 +94,7 @@ def create_app(store: Store) -> FastAPI:
         store.register_spec(spec)
         registry[spec.id] = (spec, dict(backends))
         cascades[spec.id] = Cascade(
-            spec, policy, dict(backends), audit_log=audit_log
+            spec, policy, dict(backends), audit_log=audit_log, max_idempotency_keys=max_idempotency_keys
         )
 
     app.state.register_decision = register_decision
@@ -101,7 +105,7 @@ def create_app(store: Store) -> FastAPI:
         cascade = cascades.get(spec_id)
         if cascade is None:
             # Spec known only via the store: cold-start cascade.
-            cascade = Cascade(spec, None, backends, audit_log=audit_log)
+            cascade = Cascade(spec, None, backends, audit_log=audit_log, max_idempotency_keys=max_idempotency_keys)
             cascades[spec_id] = cascade
         return cascade
 
@@ -117,19 +121,14 @@ def create_app(store: Store) -> FastAPI:
 
     @app.post("/v1/decisions/{spec_id}:evaluate")
     def evaluate(spec_id: str, body: EvaluateRequest) -> dict[str, Any]:
-        spec, backends = _known_spec(spec_id)
-        if body.idempotency_key is not None:
-            prior_id = idempotency.get((spec_id, body.idempotency_key))
-            if prior_id is not None:
-                prior = store.get_record(prior_id)
-                if prior is not None:
-                    return prior.model_dump(mode="json")
-        record = _cascade_for(spec_id).evaluate(
-            body.state, tenant=body.tenant or "default"
+        cascade = _cascade_for(spec_id)
+        record = cascade.evaluate(
+            body.state,
+            tenant=body.tenant or "default",
+            idempotency_key=body.idempotency_key,
         )
-        store.save_record(record)
-        if body.idempotency_key is not None:
-            idempotency[(spec_id, body.idempotency_key)] = record.decision_id
+        if body.idempotency_key is None or store.get_record(record.decision_id) is None:
+            store.save_record(record)
         return record.model_dump(mode="json")
 
     @app.post("/v1/outcomes", status_code=201)
