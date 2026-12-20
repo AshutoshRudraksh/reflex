@@ -101,7 +101,53 @@ def test_create_app_enforces_audit_and_idempotency_caps() -> None:
             )
             assert resp.status_code == 200
         assert len(app.state.audit_log.entries) == 4
-        assert len(app.state.idempotency) == 2
+        assert not hasattr(app.state, "idempotency")
+        assert len(app.state.cascades["pr2.score"]._by_idempotency_key) == 2
+    finally:
+        store.close()
+
+
+
+
+def test_create_app_idempotency_isolates_tenants_and_state_conflicts() -> None:
+    store = Store(":memory:")
+    try:
+        app = create_app(store, max_audit_entries=100, max_idempotency_keys=10)
+        app.register_decision(_score_spec(), {"local": LocalHeadBackend(_head())}, policy=_policy())
+        client = TestClient(app)
+
+        r1 = client.post(
+            "/v1/decisions/pr2.score:evaluate",
+            json={"state": {"a": "yes", "v": 1}, "tenant": "tenant-a", "idempotency_key": "shared-k"},
+        )
+        assert r1.status_code == 200
+        d1 = r1.json()["decision_id"]
+
+        # Exact replay for same tenant + same state returns same decision without duplicate persistence
+        r1_replay = client.post(
+            "/v1/decisions/pr2.score:evaluate",
+            json={"state": {"a": "yes", "v": 1}, "tenant": "tenant-a", "idempotency_key": "shared-k"},
+        )
+        assert r1_replay.status_code == 200
+        assert r1_replay.json()["decision_id"] == d1
+        assert len(store.list_records("pr2.score")) == 1
+
+        # Different tenant with the same idempotency key must never receive tenant-a's record
+        r_other_tenant = client.post(
+            "/v1/decisions/pr2.score:evaluate",
+            json={"state": {"a": "yes", "v": 1}, "tenant": "tenant-b", "idempotency_key": "shared-k"},
+        )
+        assert r_other_tenant.status_code == 200
+        assert r_other_tenant.json()["decision_id"] != d1
+
+        # Same tenant + same key + different state must re-evaluate instead of replaying stale record
+        r_conflict = client.post(
+            "/v1/decisions/pr2.score:evaluate",
+            json={"state": {"a": "no", "v": 2}, "tenant": "tenant-a", "idempotency_key": "shared-k"},
+        )
+        assert r_conflict.status_code == 200
+        assert r_conflict.json()["decision_id"] != d1
+        assert len(store.list_records("pr2.score")) == 3
     finally:
         store.close()
 
@@ -155,6 +201,18 @@ def test_cascade_short_circuits_when_deadline_exhausted_and_passes_audit() -> No
     assert rec.attempts[-1].abstained is True
     assert rec.attempts[-1].abstain_reason == "deadline_exceeded"
     assert audit_records([rec], {spec.id: spec}) == []
+
+
+
+
+def test_cascade_one_ms_deadline_still_invokes_tier_one() -> None:
+    spec = _score_spec(tiers=["t1"])
+    b1 = _SlowAbstainBackend("b1", sleep_s=0.0)
+    cascade = Cascade(spec, _policy(), {"t1": b1}, deadline_ms=1)
+    rec = cascade.evaluate({"a": "yes"})
+    assert len(b1.seen_deadlines) == 1
+    assert b1.seen_deadlines[0] == 1
+    assert rec.abstain_reason != "deadline_exceeded"
 
 
 # --- 3. LocalHead numeric bucketing + LOO temperature scaling --------------

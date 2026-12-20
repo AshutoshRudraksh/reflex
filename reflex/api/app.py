@@ -27,7 +27,6 @@ the persisted records.
 
 from __future__ import annotations
 
-from collections import OrderedDict
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -73,9 +72,6 @@ def create_app(
     # spec_id -> (DecisionSpec, {tier: Backend})
     registry: dict[str, tuple[DecisionSpec, dict[str, Backend]]] = {}
     app.state.registry = registry
-    # (spec_id, idempotency_key) -> decision_id (bounded LRU)
-    idempotency: OrderedDict[tuple[str, str], str] = OrderedDict()
-    app.state.idempotency = idempotency
     # v0.2 A2: one AuditLog for every cascade this app composes, and one
     # Cascade per registered spec — the single production path.
     audit_log = AuditLog(max_entries=max_audit_entries)
@@ -125,26 +121,14 @@ def create_app(
 
     @app.post("/v1/decisions/{spec_id}:evaluate")
     def evaluate(spec_id: str, body: EvaluateRequest) -> dict[str, Any]:
-        spec, backends = _known_spec(spec_id)
-        if body.idempotency_key is not None:
-            idem_key = (spec_id, body.idempotency_key)
-            prior_id = idempotency.get(idem_key)
-            if prior_id is not None:
-                idempotency.move_to_end(idem_key)
-                prior = store.get_record(prior_id)
-                if prior is not None:
-                    return prior.model_dump(mode="json")
-        record = _cascade_for(spec_id).evaluate(
-            body.state, tenant=body.tenant or "default"
+        cascade = _cascade_for(spec_id)
+        record = cascade.evaluate(
+            body.state,
+            tenant=body.tenant or "default",
+            idempotency_key=body.idempotency_key,
         )
-        store.save_record(record)
-        if body.idempotency_key is not None and max_idempotency_keys != 0:
-            idem_key = (spec_id, body.idempotency_key)
-            idempotency[idem_key] = record.decision_id
-            idempotency.move_to_end(idem_key)
-            if max_idempotency_keys is not None:
-                while len(idempotency) > max_idempotency_keys:
-                    idempotency.popitem(last=False)
+        if body.idempotency_key is None or store.get_record(record.decision_id) is None:
+            store.save_record(record)
         return record.model_dump(mode="json")
 
     @app.post("/v1/outcomes", status_code=201)

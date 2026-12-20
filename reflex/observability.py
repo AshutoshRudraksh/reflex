@@ -402,6 +402,11 @@ class AuditLog:
     mode the API service and the CLI use when they wire one AuditLog
     into their production cascades. With a path, behavior is exactly
     the v0.1 file writer, and lines accumulate in ``entries`` too.
+
+    When ``max_entries`` is not None, ``entries`` is a bounded
+    ``collections.deque(maxlen=max_entries)`` rather than a ``list``
+    (so callers should iterate or convert with ``list(log.entries)``
+    instead of slicing).
     """
 
     def __init__(

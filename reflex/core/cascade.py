@@ -40,6 +40,7 @@ the implementation against an independent encoding of it):
 from __future__ import annotations
 
 from collections import OrderedDict
+import math
 import time
 import uuid
 from datetime import datetime, timezone
@@ -119,8 +120,8 @@ class Cascade:
                 continue  # missing backend: skip, no attempt recorded
 
             elapsed_ms = (time.perf_counter() - eval_start) * 1000.0
-            remaining_ms = max(0, int(self.deadline_ms - elapsed_ms))
-            if self.deadline_ms > 0 and remaining_ms == 0:
+            remaining_f = self.deadline_ms - elapsed_ms
+            if self.deadline_ms > 0 and remaining_f <= 0.0:
                 attempts.append(
                     TierAttempt(
                         attempt_id=str(uuid.uuid4()),
@@ -137,6 +138,11 @@ class Cascade:
                 )
                 abstain_reason = "deadline_exceeded"
                 break
+            remaining_ms = (
+                max(1, math.ceil(remaining_f))
+                if self.deadline_ms > 0
+                else self.deadline_ms
+            )
 
             projected = spec.project_state(tier, state)
             feature_fields.update(projected.keys())
