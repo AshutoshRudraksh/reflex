@@ -24,10 +24,10 @@ includes PR #1 speed pass at `ad8360e`).**
 | PR12 | `pr12-a3-constraints` | S3, S4, S8 | Structured constraints for the job vertical (A3): typed fields (salary floor, years band, excluded families/categories) evaluated as hard rules in the rules tier; normalized (case/hyphen/whitespace) title/skill/family matching; senior title penalty deleted — seniority is the years band's job | 177 tests passed on the branch (incl. PR11b regressions); Hypothesis @300 ×3 (normalization invariance, salary monotonicity, constraint soundness); frozen 18-posting regression suite — 15 labeled counted, 3 AMBIGUOUS excluded, hash `a6dec949…` frozen before counted runs, 3 identical runs, agreement 1.0000 (15/15); all 6 known misses flip (score diff recorded in off-repo local build artifacts, not tracked in this repo); adversarial: 7 survived, all fixed on `pr12b-a3-adversarial-fixes` + 9 regression tests, ~50 dropped. **Regression/acceptance gate only — never a selective-risk certification** |
 | PR13 | `pr13-integration-records` | S3–S8 (records) | Integration + records, no new behavior: PR10–PR12 merged in order (A1 → A2 → A3) onto `v0.2-integration`; full gate re-run on the integrated tree; PR-INDEX / VERIFICATION / EVALS updated with v0.2 results incl. the corrected bound-based calibration claim (§3) | See the v0.2 full-suite note below |
 
-## Full-suite result on `main` (`ad8360e`, v0.2 + PR #1 speed pass)
+## Full-suite result on `main` (`31e6413`, v0.2 + PRs #1–#4)
 
 ```
-188 passed, 6 skipped, 2 warnings (194 tests collected)
+202 passed, 6 skipped, 2 warnings (208 tests collected)
 ```
 (The 6 skipped tests in `tests/test_job_constraints.py` require off-repo
 local real-world run artifacts that are not tracked in this public

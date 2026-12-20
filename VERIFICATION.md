@@ -8,7 +8,7 @@ review last. Every claim below names its run.
 
 | Run | Command | Result |
 |-----|---------|--------|
-| Full test suite on `main` (`ad8360e`) | `pytest tests/ -q` | **188 passed, 6 skipped** (194 collected; 6 require off-repo real-world run artifacts), 2 warnings |
+| Full test suite on `main` (`31e6413`) | `pytest tests/ -q` | **202 passed, 6 skipped** (208 collected; 6 require off-repo real-world run artifacts), 2 warnings |
 | Eval suite (counted run) | `python evals/run_evals.py` | 44/44 scenarios, 3 runs identical |
 | Job-watcher end to end | `reflex demo` | 24 decisions, 21 labeled, 13 accepted @0.6, **coverage 0.6190, selective risk 0.1538**, 0 audit violations (target 0.10 — missed, reported) |
 | Live API smoke | uvicorn + curl evaluate/metrics | Record persisted; metrics read back from SQLite |
