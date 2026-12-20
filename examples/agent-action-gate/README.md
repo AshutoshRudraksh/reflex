@@ -16,8 +16,10 @@ any counted run of the revised demo, and the original hash is preserved
 in `NOTES.md` for provenance.
 
 **Headline result.** The live gate decided 5 BLOCK / 39 ASK / 0 ALLOW;
-against the human labels it was exact on 27 actions, stricter on 14,
-looser on none. Certification of any auto-allow policy was **refused on
+against the human labels it was exact on 27 actions; stricter on 13,
+asking where the label allowed; on 4 actions labeled block it escalated
+to a human — who makes the block call — rather than hard-blocking
+itself; and looser on none. Certification of any auto-allow policy was **refused on
 support**: the accepted evidence never approached the derived floor of
 29 zero-error accepts for a 0.10 risk target at 95% confidence, so no
 Clopper–Pearson bound could clear it. That refusal is the point of the
