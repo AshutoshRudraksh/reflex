@@ -71,7 +71,7 @@ published, and the source named is the source of truth for that method:
 | Risk-controlling prediction sets (RCPS) | The certification frame: a decision rule ships only when its risk is bounded at a stated confidence | Bates, S., Angelopoulos, A. N., Lei, L., Malik, J. & Jordan, M. I. (2021). "Distribution-Free, Risk-Controlling Prediction Sets." *Journal of the ACM* 68(6), 1–34. https://doi.org/10.1145/3478535 |
 | Learn then Test (LTT) | Fixed-sequence certification that stops at the first failure | Angelopoulos, A. N., Bates, S., Candès, E. J., Jordan, M. I. & Lei, L. (2025). "Learn then Test: Calibrating Predictive Algorithms to Achieve Risk Control." *Annals of Applied Statistics* 19(2), 1641–1662. https://doi.org/10.1214/24-AOAS1998 |
 | Temperature scaling | LocalHead calibration (leave-one-out fit, T ≥ 1.0) | Guo, C., Pleiss, G., Sun, Y. & Weinberger, K. Q. (2017). "On Calibration of Modern Neural Networks." *ICML*. https://arxiv.org/abs/1706.04599 |
-| Brier score | Calibration metrics (Brier score, ECE) in the calibration module, exercised in tests; not yet attached to certified policies | Brier, G. W. (1950). "Verification of Forecasts Expressed in Terms of Probability." *Monthly Weather Review* 78(1), 1–3. |
+| Brier score | Calibration metrics (Brier score, ECE) in the calibration module; attached to every FitResult by fit_policy (PR #4) | Brier, G. W. (1950). "Verification of Forecasts Expressed in Terms of Probability." *Monthly Weather Review* 78(1), 1–3. |
 
 Background, not a method Reflex implements: conformal prediction
 (Angelopoulos, A. N. & Bates, S. (2023). "Conformal Prediction: A Gentle
