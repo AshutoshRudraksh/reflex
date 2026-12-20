@@ -5,6 +5,12 @@ matches the labels at the required agreement, its selective risk at the
 operating threshold stays within the risk target, and it has a
 rollback-ready predecessor (checked by the caller via the registry).
 
+Risk rule (v0.2, aligned with fit_policy A1): the gate decides on the
+one-sided Clopper-Pearson upper bound on selective risk at the gate's
+confidence, never on the plug-in estimate; an earlier version of this
+gate used the plug-in estimate and contradicted the certification rule
+the rest of the system ships.
+
 Certification hygiene (v0.2, Grok gate catch A1.3): the gate must never
 certify a head on its own training data. v0.1's gate took the caller's
 word for what the frozen set was, and the PR5B usage in fact passed the
@@ -29,6 +35,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from reflex.calibration.fit import clopper_pearson_upper
 from reflex.compiler.head import LocalHead, example_hash
 from reflex.core.hashing import content_hash
 
@@ -40,6 +47,13 @@ class GateReport(BaseModel):
     agreement: float
     coverage: float
     selective_risk: float
+    # One-sided Clopper-Pearson upper bound on the selective risk at the
+    # gate's confidence (None when the head accepts nothing). The gate
+    # decides on this bound, never on the plug-in estimate above.
+    selective_risk_upper: float | None = None
+    # Certification examples found in the caller-supplied calibration
+    # set; None when no calibration set was supplied (check not run).
+    calibration_overlap: int | None = None
     support: int
     reasons: list[str]
     # Number of certification examples found in the head's training set;
@@ -91,6 +105,8 @@ def promotion_gate(
     threshold: float,
     risk_target: float,
     min_agreement: float = 0.9,
+    confidence: float = 0.95,
+    calibration: list[tuple[dict[str, Any], bool]] | None = None,
 ) -> GateReport:
     if not frozen:
         raise ValueError("promotion gate requires a non-empty frozen set")
@@ -126,6 +142,26 @@ def promotion_gate(
                 f"on training data"
             )
 
+    # Calibration hygiene: when the caller fitted the threshold (or the
+    # head's calibration) on a separate calibration split, that split
+    # must be disjoint from the certification set too — a threshold
+    # tuned on certification data makes the risk estimate optimistic.
+    # The check runs only when the split is supplied; the report's
+    # calibration_overlap stays None when it was not, so "not checked"
+    # is never silently read as "checked and clean".
+    calibration_overlap: int | None = None
+    if calibration is not None:
+        calibration_hashes = {example_hash(state, label) for state, label in calibration}
+        calibration_overlap = sum(
+            1 for state, label in frozen if example_hash(state, label) in calibration_hashes
+        )
+        if calibration_overlap:
+            reasons.append(
+                f"certification set intersects the calibration set on "
+                f"{calibration_overlap} example(s); a threshold fitted on "
+                f"certification data certifies nothing"
+            )
+
     agree = accepted = errors = 0
     for state, positive in frozen:
         s = head.score(state)
@@ -140,10 +176,24 @@ def promotion_gate(
     risk = errors / accepted if accepted else 0.0
     if agreement < min_agreement:
         reasons.append(f"agreement {agreement:.3f} < required {min_agreement}")
-    if risk > risk_target:
-        reasons.append(f"selective risk {risk:.3f} > risk target {risk_target}")
+    # The gate decides on the one-sided Clopper-Pearson upper bound at
+    # the gate's confidence — the same certification rule fit_policy
+    # uses — never on the plug-in estimate. (The plug-in rule passed
+    # 1 error in 15 accepted against a 0.10 target whose 95% bound is
+    # ~0.28; that is the gap this check closes.)
+    risk_upper: float | None = None
     if accepted == 0:
         reasons.append("head accepts nothing at the operating threshold")
+    else:
+        risk_upper = clopper_pearson_upper(errors, accepted, confidence)
+        if risk_upper > risk_target:
+            reasons.append(
+                f"selective risk upper bound {risk_upper:.3f} "
+                f"({confidence:.0%} Clopper-Pearson, {errors}/{accepted} errors) "
+                f"> risk target {risk_target} (point estimate {risk:.3f})"
+            )
     return GateReport(passed=not reasons, agreement=agreement, coverage=coverage,
-                      selective_risk=risk, support=len(frozen), reasons=reasons,
+                      selective_risk=risk, selective_risk_upper=risk_upper,
+                      calibration_overlap=calibration_overlap,
+                      support=len(frozen), reasons=reasons,
                       training_overlap=training_overlap)

@@ -67,7 +67,10 @@ def test_gate_refuses_unverifiable_head():
 
 
 def test_split_based_certification_passes_good_head_rejects_chance_head():
-    pool = _synthetic_pool()
+    # Pool sized so the certify split carries enough accepted support
+    # for the gate's Clopper-Pearson bound to clear a 0.10 target at 0
+    # errors (bound-based gate: certification needs >= 29 accepted).
+    pool = _synthetic_pool(360)
     train, _calibrate, certify = split_train_calibrate_certify(pool)
     assert train and certify
     head = train_head(train)

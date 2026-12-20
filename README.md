@@ -57,7 +57,7 @@ bounded caches, deadline propagation, LocalHead temperature scaling —
 merged on `main`), built as a
 series of small feature PRs; see `PR-INDEX.md`, `VERIFICATION.md`, and
 `EVALS.md` at the repo root for what is proven and how. On a bare public
-clone of `main`, `pytest` collects 204 tests (**198 passed, 6 skipped**
+clone of `main`, `pytest` collects 208 tests (**202 passed, 6 skipped**
 when off-repo real-world run artifacts are absent). License: Apache-2.0.
 
 ## References — and what is original here
@@ -99,8 +99,9 @@ all of it verifiable in `VERIFICATION.md` and `PR-INDEX.md`:
 - **Disjoint splits, enforced** — train/calibrate/certify splits are
   disjoint by construction, and the promotion gate fails on any
   train∩certify overlap or unverifiable head. Known gap: the promotion
-  gate's selective-risk check is still a plug-in estimate; moving it to
-  the same Clopper–Pearson bound as certification is the next fix.
+  gate's selective-risk check used a plug-in estimate until the
+  post-v0.2 gate fix moved it to the same Clopper–Pearson bound as
+  certification.
 - **Proof over assertion** — frozen, hash-pinned evaluation suites,
   identical reruns (agreement 1.0000), and adversarial passes whose
   dropped findings are counted, not silently discarded.
