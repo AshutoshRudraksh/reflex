@@ -86,7 +86,7 @@ all of it verifiable in `VERIFICATION.md` and `PR-INDEX.md`:
   down. A vacuous certification is reported as vacuous.
 - **Leakage-proof promotion** — train/calibrate/certify splits are
   disjoint by construction, and the promotion gate fails on any
-  train∩cetify overlap or unverifiable head.
+  train∩certify overlap or unverifiable head.
 - **Proof over assertion** — frozen, hash-pinned evaluation suites,
   identical reruns (agreement 1.0000), and adversarial passes whose
   dropped findings are counted, not silently discarded.
