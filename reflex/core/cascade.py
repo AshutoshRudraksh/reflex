@@ -112,15 +112,36 @@ class Cascade:
         found_valid = False
         terminal = False
 
+        eval_start = time.perf_counter()
         for tier in spec.tiers:
             backend = self.backends.get(tier)
             if backend is None:
                 continue  # missing backend: skip, no attempt recorded
 
+            elapsed_ms = (time.perf_counter() - eval_start) * 1000.0
+            remaining_ms = max(0, int(self.deadline_ms - elapsed_ms))
+            if self.deadline_ms > 0 and remaining_ms == 0:
+                attempts.append(
+                    TierAttempt(
+                        attempt_id=str(uuid.uuid4()),
+                        tier=tier,
+                        backend_name=getattr(backend, "name", tier),
+                        backend_version=getattr(backend, "version", "unknown"),
+                        answer=None,
+                        score=None,
+                        abstained=True,
+                        abstain_reason="deadline_exceeded",
+                        latency_ms=0.0,
+                        cost_estimate=0.0,
+                    )
+                )
+                abstain_reason = "deadline_exceeded"
+                break
+
             projected = spec.project_state(tier, state)
             feature_fields.update(projected.keys())
 
-            result = backend.decide(spec, projected, self.deadline_ms)
+            result = backend.decide(spec, projected, remaining_ms)
 
             if result.abstained:
                 attempts.append(
