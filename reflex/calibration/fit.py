@@ -232,6 +232,10 @@ class FitResult(BaseModel):
     confidence: float | None = None
     min_support_required: int | None = None
     candidates_tested: int = 0
+    # Calibration metrics (Brier score, ECE) of the fit examples'
+    # scores, computed by fit_policy on every fit so a certified policy
+    # never ships without its calibration record attached.
+    calibration: dict | None = None
 
 
 def risk_coverage_curve(examples: list[LabeledExample]) -> list[CurvePoint]:
@@ -387,6 +391,7 @@ def fit_policy(
         confidence=confidence,
         min_support_required=derived_min,
         candidates_tested=candidates,
+        calibration=calibration_metrics(examples),
     )
 
 
@@ -414,6 +419,10 @@ def calibration_metrics(examples: list[LabeledExample]) -> dict:
     bin_counts = [0] * bins
     bin_score_sums = [0.0] * bins
     bin_correct_counts = [0] * bins
+    # Canonical accumulation order: float sums are order-sensitive at
+    # the last bit, and these metrics are attached to FitResult, whose
+    # determinism contract is that example order must not matter.
+    examples = sorted(examples, key=lambda e: (e.score, e.correct))
     for e in examples:
         s = e.score
         diff = s - (1.0 if e.correct else 0.0)
