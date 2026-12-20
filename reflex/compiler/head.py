@@ -11,15 +11,17 @@ from __future__ import annotations
 import math
 import re
 import time
+import weakref
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, PrivateAttr
+from pydantic import BaseModel, ConfigDict
 
 from reflex.core.backend import BackendResult
 from reflex.core.hashing import content_hash
 from reflex.core.spec import DecisionSpec
 
 _WORD = re.compile(r"[a-z0-9]+")
+_HEAD_HASH_CACHE: dict[int, str] = {}
 
 
 def featurize(state: dict[str, Any]) -> set[str]:
@@ -101,22 +103,14 @@ class LocalHead(BaseModel):
         z = self.bias + sum(self.weights.get(t, 0.0) for t in featurize(state))
         return 1.0 / (1.0 + math.exp(-z))
 
-    _content_hash_cache: str | None = PrivateAttr(default=None)
-
     def content_hash(self) -> str:
-        cached = self._content_hash_cache
+        key = id(self)
+        cached = _HEAD_HASH_CACHE.get(key)
         if cached is None:
             cached = content_hash(self.model_dump(mode="json"))
-            self._content_hash_cache = cached
+            _HEAD_HASH_CACHE[key] = cached
+            weakref.finalize(self, _HEAD_HASH_CACHE.pop, key, None)
         return cached
-
-    def model_copy(
-        self, *, update: dict[str, Any] | None = None, deep: bool = False
-    ) -> "LocalHead":
-        copied = super().model_copy(update=update, deep=deep)
-        if update:
-            copied._content_hash_cache = None
-        return copied
 
 
 def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.0") -> LocalHead:

@@ -8,10 +8,11 @@ each tier sees only the state fields the spec declares for it.
 
 from __future__ import annotations
 
+import weakref
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from reflex.core.hashing import content_hash
 
@@ -45,6 +46,10 @@ class Action(str, Enum):
     ALLOW = "allow"
     ASK = "ask"  # escalate to a human
     BLOCK = "block"
+
+
+_SPEC_HASH_CACHE: dict[int, str] = {}
+_SPEC_PERM_CACHE: dict[int, dict[str, frozenset[str]]] = {}
 
 
 class DecisionSpec(BaseModel):
@@ -86,31 +91,23 @@ class DecisionSpec(BaseModel):
             raise ValueError("spec tiers must not contain duplicates")
         return self
 
-    _content_hash_cache: str | None = PrivateAttr(default=None)
-    _field_perm_sets: dict[str, frozenset[str]] | None = PrivateAttr(default=None)
-
     def content_hash(self) -> str:
-        cached = self._content_hash_cache
+        key = id(self)
+        cached = _SPEC_HASH_CACHE.get(key)
         if cached is None:
             cached = content_hash(self.model_dump(mode="json"))
-            self._content_hash_cache = cached
+            _SPEC_HASH_CACHE[key] = cached
+            weakref.finalize(self, _SPEC_HASH_CACHE.pop, key, None)
         return cached
-
-    def model_copy(
-        self, *, update: dict[str, Any] | None = None, deep: bool = False
-    ) -> "DecisionSpec":
-        copied = super().model_copy(update=update, deep=deep)
-        if update:
-            copied._content_hash_cache = None
-            copied._field_perm_sets = None
-        return copied
 
     def project_state(self, tier: str, state: dict[str, Any]) -> dict[str, Any]:
         """Minimize state for a tier per the spec's field permissions (S6)."""
-        perm_sets = self._field_perm_sets
+        key = id(self)
+        perm_sets = _SPEC_PERM_CACHE.get(key)
         if perm_sets is None:
             perm_sets = {t: frozenset(fs) for t, fs in self.field_permissions.items()}
-            self._field_perm_sets = perm_sets
+            _SPEC_PERM_CACHE[key] = perm_sets
+            weakref.finalize(self, _SPEC_PERM_CACHE.pop, key, None)
         allowed = perm_sets.get(tier)
         if allowed is None:
             return dict(state)

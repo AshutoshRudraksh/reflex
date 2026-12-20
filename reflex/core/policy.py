@@ -18,12 +18,16 @@ Acceptance rules (design doc S4/S6):
 
 from __future__ import annotations
 
+import weakref
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field
 
 from reflex.core.hashing import content_hash
 from reflex.core.spec import Action, ConsequenceClass, DecisionSpec, DecisionType
+
+
+_POLICY_HASH_CACHE: dict[int, str] = {}
 
 
 class Policy(BaseModel):
@@ -46,22 +50,14 @@ class Policy(BaseModel):
     risk_confidence: float | None = None
     risk_bound: float | None = None
 
-    _content_hash_cache: str | None = PrivateAttr(default=None)
-
     def content_hash(self) -> str:
-        cached = self._content_hash_cache
+        key = id(self)
+        cached = _POLICY_HASH_CACHE.get(key)
         if cached is None:
             cached = content_hash(self.model_dump(mode="json"))
-            self._content_hash_cache = cached
+            _POLICY_HASH_CACHE[key] = cached
+            weakref.finalize(self, _POLICY_HASH_CACHE.pop, key, None)
         return cached
-
-    def model_copy(
-        self, *, update: dict[str, Any] | None = None, deep: bool = False
-    ) -> "Policy":
-        copied = super().model_copy(update=update, deep=deep)
-        if update:
-            copied._content_hash_cache = None
-        return copied
 
     def accepts(self, spec: DecisionSpec, answer: Any, score: float | None) -> bool:
         """Return True iff this policy accepts ``answer`` for ``spec``.
