@@ -50,6 +50,8 @@ tests/               unit, contract, property, replay, adversarial
 docs/                PR write-ups (docs/prs/)
 ```
 
+A working paper describing the system, its certification protocol, and its evidence — including its limitations — lives in [`paper/`](paper/reflex-paper.md), with its verified source pack in [`paper/resources.md`](paper/resources.md).
+
 ## Status
 
 v0.2 (plus the PR #1 speed pass and the PR #2 effectiveness pass —
