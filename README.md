@@ -52,8 +52,9 @@ docs/                PR write-ups (docs/prs/)
 
 ## Status
 
-v0.2 (plus the PR #1 speed pass on `main`, which speeds up
-`LocalHeadBackend.decide()` roughly 18x on a realistic head), built as a
+v0.2 (plus the PR #1 speed pass and the PR #2 effectiveness pass —
+bounded caches, deadline propagation, LocalHead temperature scaling —
+merged on `main`), built as a
 series of small feature PRs; see `PR-INDEX.md`, `VERIFICATION.md`, and
 `EVALS.md` at the repo root for what is proven and how. On a bare public
 clone of `main`, `pytest` collects 204 tests (**198 passed, 6 skipped**
@@ -67,11 +68,19 @@ published, and the source named is the source of truth for that method:
 | Method | Where Reflex uses it | Source |
 |---|---|---|
 | Exact binomial confidence bounds | One-sided upper bound on certified risk (`fit_policy`, PR10) | Clopper, C. J. & Pearson, E. S. (1934). "The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial." *Biometrika* 26(4), 404–413. https://doi.org/10.1093/biomet/26.4.404 |
-| Risk-controlling prediction sets (RCPS) | The certification frame: a decision rule ships only when its risk is bounded at a stated confidence | Bates, S., Angelopoulos, A. N., Lei, L., Malik, J. & Jordan, M. I. (2024). "Distribution-Free, Risk-Controlling Prediction Sets." *Journal of the ACM* 71(2). https://arxiv.org/abs/2101.02703 |
-| Learn then Test (LTT) | Fixed-sequence certification that stops at the first failure | Angelopoulos, A. N., Bates, S., Candès, E. J., Jordan, M. I. & Lei, L. (2024). "Learn then Test: Calibrating Predictive Algorithms to Achieve Risk Control." *Annals of Applied Statistics*. https://arxiv.org/abs/2110.01052 |
-| Conformal prediction | Escalation thresholds in the cascade compiler | Angelopoulos, A. N. & Bates, S. (2023). "A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification." *Foundations and Trends in Machine Learning* 16(4). https://arxiv.org/abs/2107.07511 — building on Vovk, V., Gammerman, A. & Shafer, G. (2005). *Algorithmic Learning in a Random World*. Springer. |
+| Risk-controlling prediction sets (RCPS) | The certification frame: a decision rule ships only when its risk is bounded at a stated confidence | Bates, S., Angelopoulos, A. N., Lei, L., Malik, J. & Jordan, M. I. (2021). "Distribution-Free, Risk-Controlling Prediction Sets." *Journal of the ACM* 68(6), 1–34. https://doi.org/10.1145/3478535 |
+| Learn then Test (LTT) | Fixed-sequence certification that stops at the first failure | Angelopoulos, A. N., Bates, S., Candès, E. J., Jordan, M. I. & Lei, L. (2025). "Learn then Test: Calibrating Predictive Algorithms to Achieve Risk Control." *Annals of Applied Statistics* 19(2), 1641–1662. https://doi.org/10.1214/24-AOAS1998 |
 | Temperature scaling | LocalHead calibration (leave-one-out fit, T ≥ 1.0) | Guo, C., Pleiss, G., Sun, Y. & Weinberger, K. Q. (2017). "On Calibration of Modern Neural Networks." *ICML*. https://arxiv.org/abs/1706.04599 |
-| Brier score | Calibration metrics (with ECE) reported beside every certified policy | Brier, G. W. (1950). "Verification of Forecasts Expressed in Terms of Probability." *Monthly Weather Review* 78(1), 1–3. |
+| Brier score | Calibration metrics (Brier score, ECE) in the calibration module, exercised in tests; not yet attached to certified policies | Brier, G. W. (1950). "Verification of Forecasts Expressed in Terms of Probability." *Monthly Weather Review* 78(1), 1–3. |
+
+Background, not a method Reflex implements: conformal prediction
+(Angelopoulos, A. N. & Bates, S. (2023). "Conformal Prediction: A Gentle
+Introduction." *Foundations and Trends in Machine Learning* 16, 494–591.
+https://doi.org/10.1561/2200000101 — building on Vovk, V., Gammerman, A.
+& Shafer, G. (2005). *Algorithmic Learning in a Random World*. Springer.)
+Reflex implements selective classification with Clopper–Pearson-bounded,
+fixed-sequence certification; it computes no conformal prediction sets,
+and earlier wording that implied otherwise has been corrected.
 
 What is Reflex's own contribution is the composition and the discipline,
 all of it verifiable in `VERIFICATION.md` and `PR-INDEX.md`:
@@ -83,10 +92,15 @@ all of it verifiable in `VERIFICATION.md` and `PR-INDEX.md`:
 - **Certification that can refuse** — support floors are derived from the
   bound (59 examples at 0.05/95%, 29 at 0.10/95%, 90 at 0.05/99%), and
   below the floor the system declines to certify rather than rounding
-  down. A vacuous certification is reported as vacuous.
-- **Leakage-proof promotion** — train/calibrate/certify splits are
+  down. A vacuous certification is reported as vacuous. Declining on a
+  failed bound is standard in the cited literature; what Reflex adds is
+  deriving the floor from the bound and reporting the refusal, never
+  silently shipping around it.
+- **Disjoint splits, enforced** — train/calibrate/certify splits are
   disjoint by construction, and the promotion gate fails on any
-  train∩certify overlap or unverifiable head.
+  train∩certify overlap or unverifiable head. Known gap: the promotion
+  gate's selective-risk check is still a plug-in estimate; moving it to
+  the same Clopper–Pearson bound as certification is the next fix.
 - **Proof over assertion** — frozen, hash-pinned evaluation suites,
   identical reruns (agreement 1.0000), and adversarial passes whose
   dropped findings are counted, not silently discarded.
