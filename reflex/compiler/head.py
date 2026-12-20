@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import re
 import time
+import weakref
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -20,6 +21,8 @@ from reflex.core.hashing import content_hash
 from reflex.core.spec import DecisionSpec
 
 _WORD = re.compile(r"[a-z0-9]+")
+# Assumes frozen LocalHead inner containers (e.g. weights, training_hashes) are not mutated in place.
+_HEAD_HASH_CACHE: dict[int, str] = {}
 
 
 def featurize(state: dict[str, Any]) -> set[str]:
@@ -102,7 +105,13 @@ class LocalHead(BaseModel):
         return 1.0 / (1.0 + math.exp(-z))
 
     def content_hash(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        key = id(self)
+        cached = _HEAD_HASH_CACHE.get(key)
+        if cached is None:
+            cached = content_hash(self.model_dump(mode="json"))
+            _HEAD_HASH_CACHE[key] = cached
+            weakref.finalize(self, _HEAD_HASH_CACHE.pop, key, None)
+        return cached
 
 
 def train_head(examples: list[tuple[dict[str, Any], bool]], version: str = "1.0.0") -> LocalHead:

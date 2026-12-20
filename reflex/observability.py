@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import json
 import math
+import weakref
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from pydantic import BaseModel, ConfigDict
 
@@ -405,6 +406,30 @@ class AuditLog:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path is not None else None
         self.entries: list[dict[str, Any]] = []
+        self._fh: TextIO | None = None
+        self._finalizer: weakref.finalize | None = None
+
+    @staticmethod
+    def _close_handle(fh: TextIO) -> None:
+        try:
+            if not fh.closed:
+                fh.close()
+        except OSError:
+            pass
+
+    def close(self) -> None:
+        if self._finalizer is not None:
+            self._finalizer.detach()
+            self._finalizer = None
+        if self._fh is not None:
+            self._close_handle(self._fh)
+            self._fh = None
+
+    def __enter__(self) -> "AuditLog":
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        self.close()
 
     def emit(self, record: DecisionRecord) -> None:
         attempt = _answer_attempt(record)
@@ -424,9 +449,12 @@ class AuditLog:
         self.entries.append(line)
         if self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(line, sort_keys=True) + "\n")
+        if self._fh is None or self._fh.closed:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._fh = self.path.open("a", encoding="utf-8")
+            self._finalizer = weakref.finalize(self, self._close_handle, self._fh)
+        self._fh.write(json.dumps(line, sort_keys=True) + "\n")
+        self._fh.flush()
 
     @classmethod
     def read(cls, path: str | Path) -> list[dict[str, Any]]:

@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS outcomes (
     decision_id TEXT NOT NULL,
     json TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_records_spec_ts ON records(spec_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_outcomes_decision ON outcomes(decision_id);
 """
 
 
@@ -64,6 +66,9 @@ class Store:
         self.path = path
         # check_same_thread=False: FastAPI/TestClient may use another thread.
         self._conn = sqlite3.connect(path, check_same_thread=False)
+        if path != ":memory:":
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.executescript(_SCHEMA)
         self._conn.commit()
 
@@ -137,20 +142,40 @@ class Store:
     # -- records -----------------------------------------------------------
     def save_record(self, record: DecisionRecord) -> None:
         """Insert ``record``; a duplicate decision_id raises ValueError."""
-        row = self._conn.execute(
-            "SELECT 1 FROM records WHERE decision_id = ?", (record.decision_id,)
-        ).fetchone()
-        if row is not None:
-            raise ValueError(f"record {record.decision_id} already exists")
-        self._conn.execute(
-            "INSERT INTO records (decision_id, spec_id, timestamp, json) VALUES (?, ?, ?, ?)",
-            (
-                record.decision_id,
-                record.spec_id,
-                record.timestamp,
-                _dump(record.model_dump(mode="json")),
-            ),
-        )
+        try:
+            self._conn.execute(
+                "INSERT INTO records (decision_id, spec_id, timestamp, json) VALUES (?, ?, ?, ?)",
+                (
+                    record.decision_id,
+                    record.spec_id,
+                    record.timestamp,
+                    _dump(record.model_dump(mode="json")),
+                ),
+            )
+        except sqlite3.IntegrityError:
+            raise ValueError(f"record {record.decision_id} already exists") from None
+        self._conn.commit()
+
+    def save_records(self, records: list[DecisionRecord]) -> None:
+        """Insert multiple records in a single transaction."""
+        if not records:
+            return
+        try:
+            self._conn.executemany(
+                "INSERT INTO records (decision_id, spec_id, timestamp, json) VALUES (?, ?, ?, ?)",
+                [
+                    (
+                        r.decision_id,
+                        r.spec_id,
+                        r.timestamp,
+                        _dump(r.model_dump(mode="json")),
+                    )
+                    for r in records
+                ],
+            )
+        except sqlite3.IntegrityError:
+            self._conn.rollback()
+            raise ValueError("duplicate decision_id in batch") from None
         self._conn.commit()
 
     def get_record(self, decision_id: str) -> DecisionRecord | None:
@@ -203,3 +228,10 @@ class Store:
             (decision_id,),
         ).fetchall()
         return [Outcome.model_validate_json(r[0]) for r in rows]
+
+    def count_outcomes_for_spec(self, spec_id: str) -> int:
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM outcomes o JOIN records r ON o.decision_id = r.decision_id WHERE r.spec_id = ?",
+            (spec_id,),
+        ).fetchone()
+        return int(row[0]) if row is not None else 0

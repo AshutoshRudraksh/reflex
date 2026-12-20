@@ -145,6 +145,8 @@ def clopper_pearson_upper(errors: int, n: int, confidence: float) -> float:
         return 1.0
     if not 0.0 < confidence < 1.0:
         raise ValueError("confidence must lie in (0, 1)")
+    if errors == 0:
+        return -math.expm1(math.log1p(-confidence) / n)
     lo, hi = errors / n, 1.0
     for _ in range(80):
         mid = 0.5 * (lo + hi)
@@ -407,22 +409,37 @@ def calibration_metrics(examples: list[LabeledExample]) -> dict:
             "expected_calibration_error": 0.0,
             "n": 0,
         }
-    brier = sum((e.score - (1.0 if e.correct else 0.0)) ** 2 for e in examples) / n
-
     bins = 10
+    brier_sum = 0.0
+    bin_counts = [0] * bins
+    bin_score_sums = [0.0] * bins
+    bin_correct_counts = [0] * bins
+    for e in examples:
+        s = e.score
+        diff = s - (1.0 if e.correct else 0.0)
+        brier_sum += diff * diff
+        if 0.0 <= s <= 1.0:
+            b = int(s * bins)
+            if b >= bins:
+                b = bins - 1
+            while b > 0 and s < b / bins:
+                b -= 1
+            while b < bins - 1 and s >= (b + 1) / bins:
+                b += 1
+            bin_counts[b] += 1
+            bin_score_sums[b] += s
+            if e.correct:
+                bin_correct_counts[b] += 1
+
+    brier = brier_sum / n
     ece = 0.0
     for b in range(bins):
-        lo = b / bins
-        hi = (b + 1) / bins
-        if b == bins - 1:
-            members = [e for e in examples if lo <= e.score <= hi]
-        else:
-            members = [e for e in examples if lo <= e.score < hi]
-        if not members:
+        cnt = bin_counts[b]
+        if cnt == 0:
             continue
-        avg_score = sum(e.score for e in members) / len(members)
-        frac_correct = sum(1 for e in members if e.correct) / len(members)
-        ece += (len(members) / n) * abs(frac_correct - avg_score)
+        avg_score = bin_score_sums[b] / cnt
+        frac_correct = bin_correct_counts[b] / cnt
+        ece += (cnt / n) * abs(frac_correct - avg_score)
 
     return {
         "brier": brier,

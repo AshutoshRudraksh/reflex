@@ -8,6 +8,7 @@ each tier sees only the state fields the spec declares for it.
 
 from __future__ import annotations
 
+import weakref
 from enum import Enum
 from typing import Any
 
@@ -45,6 +46,11 @@ class Action(str, Enum):
     ALLOW = "allow"
     ASK = "ask"  # escalate to a human
     BLOCK = "block"
+
+
+# Assumes frozen DecisionSpec inner containers (e.g. field_permissions) are not mutated in place.
+_SPEC_HASH_CACHE: dict[int, str] = {}
+_SPEC_PERM_CACHE: dict[int, dict[str, frozenset[str]]] = {}
 
 
 class DecisionSpec(BaseModel):
@@ -87,11 +93,23 @@ class DecisionSpec(BaseModel):
         return self
 
     def content_hash(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        key = id(self)
+        cached = _SPEC_HASH_CACHE.get(key)
+        if cached is None:
+            cached = content_hash(self.model_dump(mode="json"))
+            _SPEC_HASH_CACHE[key] = cached
+            weakref.finalize(self, _SPEC_HASH_CACHE.pop, key, None)
+        return cached
 
     def project_state(self, tier: str, state: dict[str, Any]) -> dict[str, Any]:
         """Minimize state for a tier per the spec's field permissions (S6)."""
-        allowed = self.field_permissions.get(tier)
+        key = id(self)
+        perm_sets = _SPEC_PERM_CACHE.get(key)
+        if perm_sets is None:
+            perm_sets = {t: frozenset(fs) for t, fs in self.field_permissions.items()}
+            _SPEC_PERM_CACHE[key] = perm_sets
+            weakref.finalize(self, _SPEC_PERM_CACHE.pop, key, None)
+        allowed = perm_sets.get(tier)
         if allowed is None:
             return dict(state)
         return {k: v for k, v in state.items() if k in allowed}

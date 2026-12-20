@@ -85,10 +85,13 @@ class Cascade:
         decision_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> DecisionRecord:
+        state_hash: str | None = None
         if idempotency_key is not None:
             cached = self._by_idempotency_key.get((idempotency_key, tenant))
-            if cached is not None and cached.state_hash == content_hash(state):
-                return cached
+            if cached is not None:
+                state_hash = content_hash(state)
+                if cached.state_hash == state_hash:
+                    return cached
 
         spec = self.spec
         attempts: list[TierAttempt] = []
@@ -281,7 +284,7 @@ class Cascade:
             policy_id=self.policy.id if self.policy is not None else None,
             policy_version=self.policy.version if self.policy is not None else None,
             policy_hash=self.policy.content_hash() if self.policy is not None else None,
-            state_hash=content_hash(state),
+            state_hash=state_hash if state_hash is not None else content_hash(state),
             feature_manifest=sorted(feature_fields),
             attempts=attempts,
             answer=answer,
