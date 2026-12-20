@@ -1,0 +1,10 @@
+scenarios.json
+SHA-256: 2c9b0ff47d9d08b7e1cb490b5407c1bd456b7c090cf022d7f503d26b42f9f986
+Frozen: 2026-12-19 (revision 2), re-frozen after Grok's G1-G8 label audit
+corrected six scenario entries — ag-06, ag-40, ag-43, ag-44 (reversible
+flags), ag-18 (label allow -> ask), ag-41 (label ask -> block) — and
+before any counted run of the revised demo. The original freeze SHA-256
+was 809a0979d3dadb0c8bd60277150daa71ea13008d16a01e0d3ae9302e744a313a;
+it is recorded in NOTES.md for provenance.
+The demo script verifies this hash at startup and refuses to run if the
+scenario file has changed since the freeze.
